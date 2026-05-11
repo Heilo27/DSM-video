@@ -1,0 +1,3 @@
+app_identifier("HeiloProjects.DSReel.tvOS")
+apple_id("removed@example.invalid")
+team_id("HeiloProjects")
