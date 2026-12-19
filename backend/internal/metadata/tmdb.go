@@ -663,6 +663,7 @@ type VideoMetadata struct {
 	EpisodeTitle  string
 	ShowName      string
 	ShowTMDbID    int
+	ShowOverview  string
 }
 
 // ParsedFilename contains parsed information from a video filename.
@@ -954,6 +955,7 @@ func (c *TMDbClient) FetchTVMetadataWithFallback(ctx context.Context, showName, 
 	meta := &VideoMetadata{
 		ShowTMDbID:    show.ID,
 		ShowName:      showDetails.Name,
+		ShowOverview:  showDetails.Overview,
 		Title:         showDetails.Name,
 		OriginalTitle: showDetails.OriginalName,
 		Overview:      showDetails.Overview,

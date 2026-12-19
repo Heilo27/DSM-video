@@ -11,28 +11,19 @@ import (
 	"dsvideo/backend/internal/sqltx"
 )
 
-// TASK-747 FR-150: cast backfill for POST /api/v1/admin/metadata/refresh?scope=cast.
-//
-// Titles enriched before cast photos shipped have a tmdb_id and the legacy cast_names text but
-// no item_cast rows. The other refresh scopes clear metadata_fetched_at so the next scan
-// re-queries TMDb BY TITLE; that would also re-match titles whose TMDb id was fixed by hand
-// (tmdb-fix), silently undoing the fix. This scope instead goes BY the stored tmdb_id, so a
-// manual match is only ever read, never replaced, and it writes item_cast only: no items
-// column changes, which is also why it needs no change_seq (the detail endpoint reads
-// item_cast live; the delta-synced summaries carry no cast).
-//
-// One TMDb request per distinct (kind, tmdb_id), not per episode: every episode of a show
-// shares the show's id and the show's cast. It uses the same pacing knob as the content-rating
-// backfill (contentRatingBackfillPace), holds a metaSemaphore slot per request like every
-// other TMDb caller, and stands down while a scan runs. It is resumable with no state of its
-// own: a title leaves the queue when it has item_cast rows, or when TMDb has told us it has no
-// billed cast (cast_backfill_empty), so a cast-less title is asked about once, not every run.
-
-// castUnit is one TMDb lookup's worth of work: a movie, or one show covering all its episodes.
 type castUnit struct {
-	kind   string // "movie" or "tv"
-	tmdbID int
-	items  int // how many of the library's items are waiting on this lookup
+	kind     string
+	tmdbID   int
+	showName string
+	showYear int
+	items    int
+}
+
+func (u castUnit) String() string {
+	if u.showName != "" {
+		return fmt.Sprintf("show %q (%d)", u.showName, u.showYear)
+	}
+	return fmt.Sprintf("%s %d", u.kind, u.tmdbID)
 }
 
 // castBackfillResult is what one run did, for the log and the tests.
@@ -43,21 +34,33 @@ type castBackfillResult struct {
 	Failed      int // lookups that failed (left queued for the next run)
 }
 
-// itemKindSQL is the one place an items.type becomes the TMDb endpoint family: episodes carry
-// their show's id and are TV, everything else is looked up as a movie (the same split the
-// scanner and tmdb-fix use).
-const itemKindSQL = `CASE WHEN type = 'episode' THEN 'tv' ELSE 'movie' END`
+const castNeededSQL = `(
+	NOT EXISTS (SELECT 1 FROM item_cast c WHERE c.item_id = i.id)
+	OR (i.type = 'episode' AND COALESCE(i.cast_names, '') <> '' AND NOT EXISTS (
+		SELECT 1 FROM item_cast c
+		WHERE c.item_id = i.id AND instr(',' || i.cast_names || ',', ',' || c.name || ',') > 0)))`
 
-// pendingCastUnits lists the lookups still needed: items with a TMDb id and no cast rows.
+const castByTMDbIDSQL = `(i.type <> 'episode' OR COALESCE(i.show_name, '') = '')`
+
+const itemKindSQL = `CASE WHEN i.type = 'episode' THEN 'tv' ELSE 'movie' END`
+
 func (s *Server) pendingCastUnits(ctx context.Context) ([]castUnit, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+itemKindSQL+` AS kind, tmdb_id, COUNT(*)
+		SELECT `+itemKindSQL+` AS kind, i.tmdb_id, '' AS show_name, 0 AS show_year, COUNT(*)
 		FROM items i
-		WHERE tmdb_id IS NOT NULL AND tmdb_id > 0
-		  AND NOT EXISTS (SELECT 1 FROM item_cast c WHERE c.item_id = i.id)
+		WHERE i.tmdb_id > 0 AND `+castByTMDbIDSQL+` AND `+castNeededSQL+`
 		  AND NOT EXISTS (SELECT 1 FROM cast_backfill_empty e WHERE e.kind = `+itemKindSQL+` AND e.tmdb_id = i.tmdb_id)
-		GROUP BY kind, tmdb_id
-		ORDER BY kind, tmdb_id`)
+		GROUP BY kind, i.tmdb_id
+		UNION ALL
+		SELECT 'tv', 0, i.show_name, COALESCE(i.year, 0), COUNT(*)
+		FROM items i
+		WHERE NOT `+castByTMDbIDSQL+` AND i.metadata_fetched_at IS NOT NULL AND `+castNeededSQL+`
+		  AND NOT EXISTS (
+			SELECT 1 FROM show_overviews o
+			JOIN cast_backfill_empty e ON e.kind = 'tv' AND e.tmdb_id = o.tmdb_id
+			WHERE o.show_name = i.show_name AND o.year = COALESCE(i.year, 0))
+		GROUP BY i.show_name, COALESCE(i.year, 0)
+		ORDER BY 1, 2, 3, 4`)
 	if err != nil {
 		return nil, fmt.Errorf("list cast backfill units: %w", err)
 	}
@@ -65,7 +68,7 @@ func (s *Server) pendingCastUnits(ctx context.Context) ([]castUnit, error) {
 	var units []castUnit
 	for rows.Next() {
 		var u castUnit
-		if err := rows.Scan(&u.kind, &u.tmdbID, &u.items); err != nil {
+		if err := rows.Scan(&u.kind, &u.tmdbID, &u.showName, &u.showYear, &u.items); err != nil {
 			return nil, fmt.Errorf("scan cast backfill unit: %w", err)
 		}
 		units = append(units, u)
@@ -76,32 +79,41 @@ func (s *Server) pendingCastUnits(ctx context.Context) ([]castUnit, error) {
 	return units, nil
 }
 
-// fetchCastMembers asks TMDb for a title's billed cast by id.
-func fetchCastMembers(ctx context.Context, client *metadata.TMDbClient, u castUnit) ([]metadata.CastMember, error) {
-	if u.kind == "tv" {
-		d, err := client.GetTVDetails(ctx, u.tmdbID)
+func (s *Server) fetchCastMembers(ctx context.Context, client *metadata.TMDbClient, u castUnit) ([]metadata.CastMember, int, error) {
+	if u.kind != "tv" {
+		d, err := client.GetMovieDetails(ctx, u.tmdbID)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return d.Credits.TopCast(metadata.StoredCastSize), nil
+		return d.Credits.TopCast(metadata.StoredCastSize), u.tmdbID, nil
 	}
-	d, err := client.GetMovieDetails(ctx, u.tmdbID)
+	id := u.tmdbID
+	if u.showName != "" {
+		var err error
+		if id, err = s.resolveShowTMDbID(ctx, client, u.showName, u.showYear); err != nil {
+			return nil, 0, err
+		}
+	}
+	d, err := client.GetTVDetails(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return d.Credits.TopCast(metadata.StoredCastSize), nil
+	if u.showName != "" {
+		if err := storeShowOverview(ctx, s.db, u.showName, u.showYear, id, d.Overview); err != nil {
+			return nil, 0, err
+		}
+	}
+	return d.Credits.TopCast(metadata.StoredCastSize), id, nil
 }
 
-// storeCastFor writes members onto every item of u that still has no cast rows, in chunks so
-// a long-running show does not hold SQLite's write lock for hundreds of rows at once. It
-// returns how many items it filled.
 func (s *Server) storeCastFor(ctx context.Context, u castUnit, members []metadata.CastMember) (int, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id FROM items i
-		WHERE tmdb_id = ? AND `+itemKindSQL+` = ?
-		  AND NOT EXISTS (SELECT 1 FROM item_cast c WHERE c.item_id = i.id)`, u.tmdbID, u.kind)
+	match, args := castByTMDbIDSQL+` AND i.tmdb_id = ? AND `+itemKindSQL+` = ?`, []any{u.tmdbID, u.kind}
+	if u.showName != "" {
+		match, args = `i.type = 'episode' AND i.show_name = ? AND COALESCE(i.year, 0) = ?`, []any{u.showName, u.showYear}
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT i.id FROM items i WHERE `+match+` AND `+castNeededSQL, args...)
 	if err != nil {
-		return 0, fmt.Errorf("list items for %s %d: %w", u.kind, u.tmdbID, err)
+		return 0, fmt.Errorf("list items for %s: %w", u, err)
 	}
 	var ids []string
 	for rows.Next() {
@@ -115,7 +127,7 @@ func (s *Server) storeCastFor(ctx context.Context, u castUnit, members []metadat
 	rowsErr := rows.Err()
 	rows.Close()
 	if rowsErr != nil {
-		return 0, fmt.Errorf("iterate items for %s %d: %w", u.kind, u.tmdbID, rowsErr)
+		return 0, fmt.Errorf("iterate items for %s: %w", u, rowsErr)
 	}
 
 	filled := 0
@@ -146,12 +158,10 @@ func (s *Server) storeCastChunk(ctx context.Context, ids []string, members []met
 	return nil
 }
 
-// markCastEmpty records that TMDb has no usable cast for u, so pendingCastUnits stops
-// re-queueing it. A failure only means it is asked about again next run.
-func (s *Server) markCastEmpty(ctx context.Context, u castUnit) error {
+func (s *Server) markCastEmpty(ctx context.Context, kind string, tmdbID int) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT OR REPLACE INTO cast_backfill_empty(kind, tmdb_id, checked_at) VALUES (?,?,?)`,
-		u.kind, u.tmdbID, time.Now().UTC().Format(time.RFC3339))
+		kind, tmdbID, time.Now().UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -172,20 +182,20 @@ func (s *Server) runCastBackfill(ctx context.Context, client *metadata.TMDbClien
 		}
 		res.Units++
 		s.metaSemaphore <- struct{}{}
-		members, err := fetchCastMembers(ctx, client, u)
+		members, id, err := s.fetchCastMembers(ctx, client, u)
 		<-s.metaSemaphore
 		if err != nil {
 			res.Failed++
-			log.Printf("cast backfill: %s %d: %v", u.kind, u.tmdbID, err)
+			log.Printf("cast backfill: %s: %v", u, err)
 		} else if len(storableCast(members)) == 0 {
 			res.NoCast++
-			if merr := s.markCastEmpty(ctx, u); merr != nil {
-				log.Printf("cast backfill: %s %d: remember empty cast: %v", u.kind, u.tmdbID, merr)
+			if merr := s.markCastEmpty(ctx, u.kind, id); merr != nil {
+				log.Printf("cast backfill: %s: remember empty cast: %v", u, merr)
 			}
 		} else if n, serr := s.storeCastFor(ctx, u, members); serr != nil {
 			res.Failed++
 			res.ItemsFilled += n
-			log.Printf("cast backfill: %s %d: %v", u.kind, u.tmdbID, serr)
+			log.Printf("cast backfill: %s: %v", u, serr)
 		} else {
 			res.ItemsFilled += n
 		}

@@ -742,6 +742,14 @@ through third-party servers. Credentials are not transmitted in cleartext over a
 when a secure path was available.
 *Derivation:* "PRIVATE BY DESIGN" (stated); the cleartext clause is inferred from it.
 **FR-124 [INFERRED]** — Signing out on one device does not sign out another.
+**FR-314 [STATED, Ryan, 2026-12-19]** — *A show has its own synopsis.* The server keeps the text that describes
+the show apart from the text of each episode, and sends it with the show's seasons. It comes from the same TMDb
+lookup that already names the show, so a new show costs no extra request. Shows that were in the library
+before this are filled in by the slow background job that already fills in age ratings: one show at a time, by the
+show's name and first year, never during a library scan, and without a change to any episode. A show for which TMDb has
+no text is asked about once. Correcting the show's match replaces the text. A profile that may not see the show
+does not receive its synopsis (FR-250). When there is no synopsis the server says so, and the app shows none.
+
 **FR-150 [DESIGN, 2026-10-18, TASK-747]** — *A title's cast shows their photos, and the server remembers who they are.*
 On a title's detail page the cast list shows each actor's name, the character they play when it is known,
 and their photo. An actor without a photo shows their name with a plain placeholder, never a broken image.
@@ -750,8 +758,11 @@ that supplies the rest of the title's details, so a re-scan or a metadata fix re
 adding to it. Cast from a title that is removed from the library is removed with it.
 *Existing libraries:* titles scanned before this change have names only. An administrator can ask the server
 to fill in the photos and characters for them (`POST /admin/metadata/refresh?scope=cast`). That run reads
-each title's own TMDb record, never searches by title again, so a title whose match was fixed by hand keeps
-its match. It asks TMDb once per show or movie, not once per episode, goes slowly so it never competes with
+each film's own TMDb record and each show's own TMDb record, and never changes a match, so a title whose match
+was fixed by hand keeps it. A show with no saved TMDb record is found by its exact name and first year; when nothing
+matches, its cast stays as it was. (Corrected 2026-12-19: an episode's record was read as if it were the
+show's, which could save another show's cast. The run now also replaces a cast that shares no name with the
+title's known cast.) It asks TMDb once per show or movie, not once per episode, goes slowly so it never competes with
 playback or a scan, can be run again at any time, and changes nothing but the cast. A title for which TMDb
 lists no usable cast is checked once and then left alone, so repeat runs do not keep asking about it; a
 lookup that fails is retried on the next run. Until a title is filled in, its detail page shows the names it
