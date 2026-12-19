@@ -926,12 +926,8 @@ struct DownloadsView: View {
   @State private var totalBytes: Int64 = 0
   @State private var availableBytes: Int64 = 0
   @State private var usedByAppBytes: Int64 = 0
-  @State private var showPlayer = false
-  @State private var playerItem: DownloadedItem?
-  /// The profile that opened `playerItem` (FR-233). Captured on tap and named by every
-  /// position save, so a profile change while the player is up cannot reassign the save.
-  @State private var playerProfileID: String = ""
-  /// The Now Playing artwork for `playerItem` (FR-058, TASK-1011). Resolved after the tap,
+  @State private var playerLaunch: DownloadPlayerLaunch?
+  /// The Now Playing artwork for the open launch (FR-058, TASK-1011). Resolved after the tap,
   /// because the catalog lookup is async; the player reloads its artwork when this changes.
   @State private var playerArtworkURL: URL?
   /// Progress-write throttle, mirroring PlayerSheet (ItemDetailView).
@@ -999,23 +995,17 @@ struct DownloadsView: View {
               LazyVGrid(columns: columns, spacing: .dsSpaceMD) {
                 ForEach(downloads) { item in
                   Button {
-                    // TASK-796: guard against a double-tap setting playerItem twice
-                    // before the cover presents.
-                    guard !showPlayer else { return }
-                    // FR-262: re-ask at the moment of playing. The list may predate a
-                    // profile switch; an over-ceiling title must not play from it.
-                    guard let playable = downloadManager.playableDownloadedItem(itemId: item.id) else {
-                      loadDownloads()
+                    guard let launch = DownloadPlayerLaunch.open(
+                      itemID: item.id, current: playerLaunch, manager: downloadManager) else {
+                      if playerLaunch == nil { loadDownloads() }
                       return
                     }
-                    playerProfileID = downloadManager.activeResumeProfileID
-                    playerItem = playable
                     playerArtworkURL = nil  // never the previous title's picture
                     Task {
-                      let url = await nowPlayingArtworkURL(for: playable)
-                      if playerItem?.id == playable.id { playerArtworkURL = url }
+                      let url = await nowPlayingArtworkURL(for: launch.item)
+                      if playerLaunch?.id == launch.id { playerArtworkURL = url }
                     }
-                    showPlayer = true
+                    playerLaunch = launch
                   } label: {
                     DownloadedItemCell(item: item, resumeSeconds: downloadManager.resumePosition(of: item)) {
                       deleteDownload(item)
@@ -1074,66 +1064,66 @@ struct DownloadsView: View {
       await downloadManager.refreshAgeLevels()
       loadDownloads()
     }
-    .fullScreenCover(isPresented: $showPlayer, onDismiss: { showPlayer = false }) {
-      if let item = playerItem {
-        GestureVideoPlayer(
-          url: URL(fileURLWithPath: item.videoPath),
-          title: item.title,
-          resumePosition: Double(downloadManager.resumePosition(of: item, profileID: playerProfileID)),
-          artworkURL: playerArtworkURL,
-          authToken: appState.sessionToken,
-          usesTunnelCookie: appState.api.usesTunnelCookie,
-          onDismiss: {
-            // TASK-838 pattern (see PlayerSheet): persist the LIVE position on exit, not
-            // the throttled one — otherwise every close loses up to 10s of progress.
-            let exitPosition = livePosition > 0 ? livePosition : lastSyncedPosition
-            let dur = liveDuration > 0 ? liveDuration : item.durationSeconds
-            if exitPosition > 0 && dur > 0 {
-              DownloadManager.shared.updateResumePosition(
-                itemId: item.id, positionSeconds: exitPosition, profileID: playerProfileID)
-              Task { await appState.recordProgress(itemId: item.id, positionSeconds: exitPosition, durationSeconds: dur,
-                                                   asProfile: playerProfileID.isEmpty ? nil : playerProfileID) }
-            }
-            showPlayer = false
-          },
-          onProgressUpdate: { currentTime, duration in
-            let pos = Int(currentTime)
-            // Always track the live values so onDismiss can persist an exact final
-            // position regardless of where the throttle happens to land.
-            livePosition = pos
-            liveDuration = duration > 0 ? Int(duration) : item.durationSeconds
-
-            // Throttle: at most every 10s, or immediately on a 15s+ seek, or on the
-            // first real tick. Without this every 0.5s tick did a full JSON read +
-            // decode + re-encode + atomic write, a SQLite write AND a network POST.
-            let now = Date()
-            let isFirstSync = lastSyncedPosition == 0 && pos > 5
-            guard now.timeIntervalSince(lastSyncTime) >= syncInterval
-                    || abs(pos - lastSyncedPosition) >= seekThreshold
-                    || isFirstSync else { return }
-            lastSyncTime = now
-            lastSyncedPosition = pos
-
+    .fullScreenCover(item: $playerLaunch) { launch in
+      let item = launch.item
+      let profileID = launch.profileID
+      GestureVideoPlayer(
+        url: URL(fileURLWithPath: item.videoPath),
+        title: item.title,
+        resumePosition: Double(launch.resumeSeconds),
+        artworkURL: playerArtworkURL,
+        authToken: appState.sessionToken,
+        usesTunnelCookie: appState.api.usesTunnelCookie,
+        onDismiss: {
+          // TASK-838 pattern (see PlayerSheet): persist the LIVE position on exit, not
+          // the throttled one — otherwise every close loses up to 10s of progress.
+          let exitPosition = livePosition > 0 ? livePosition : lastSyncedPosition
+          let dur = liveDuration > 0 ? liveDuration : item.durationSeconds
+          if exitPosition > 0 && dur > 0 {
             DownloadManager.shared.updateResumePosition(
-              itemId: item.id,
-              positionSeconds: pos,
-              profileID: playerProfileID
-            )
-            // TASK-730: also record through AppState so LocalStore (Continue Watching)
-            // and the server are updated. The offline asset's reported duration can be
-            // 0 early, so fall back to the item's stored duration. recordProgress's
-            // server write reconciles automatically once the device is back online.
-            let dur = duration > 0 ? Int(duration) : item.durationSeconds
-            if dur > 0 {
-              Task { await appState.recordProgress(itemId: item.id, positionSeconds: pos, durationSeconds: dur,
-                                                   asProfile: playerProfileID.isEmpty ? nil : playerProfileID) }
-            }
+              itemId: item.id, positionSeconds: exitPosition, profileID: profileID)
+            Task { await appState.recordProgress(itemId: item.id, positionSeconds: exitPosition, durationSeconds: dur,
+                                                 asProfile: profileID.isEmpty ? nil : profileID) }
           }
-        )
-        #if !os(tvOS)
-        .toolbarVisibility(.hidden, for: .tabBar)
-        #endif
-      }
+          playerLaunch = nil
+        },
+        onProgressUpdate: { currentTime, duration in
+          let pos = Int(currentTime)
+          // Always track the live values so onDismiss can persist an exact final
+          // position regardless of where the throttle happens to land.
+          livePosition = pos
+          liveDuration = duration > 0 ? Int(duration) : item.durationSeconds
+
+          // Throttle: at most every 10s, or immediately on a 15s+ seek, or on the
+          // first real tick. Without this every 0.5s tick did a full JSON read +
+          // decode + re-encode + atomic write, a SQLite write AND a network POST.
+          let now = Date()
+          let isFirstSync = lastSyncedPosition == 0 && pos > 5
+          guard now.timeIntervalSince(lastSyncTime) >= syncInterval
+                  || abs(pos - lastSyncedPosition) >= seekThreshold
+                  || isFirstSync else { return }
+          lastSyncTime = now
+          lastSyncedPosition = pos
+
+          DownloadManager.shared.updateResumePosition(
+            itemId: item.id,
+            positionSeconds: pos,
+            profileID: profileID
+          )
+          // TASK-730: also record through AppState so LocalStore (Continue Watching)
+          // and the server are updated. The offline asset's reported duration can be
+          // 0 early, so fall back to the item's stored duration. recordProgress's
+          // server write reconciles automatically once the device is back online.
+          let dur = duration > 0 ? Int(duration) : item.durationSeconds
+          if dur > 0 {
+            Task { await appState.recordProgress(itemId: item.id, positionSeconds: pos, durationSeconds: dur,
+                                                 asProfile: profileID.isEmpty ? nil : profileID) }
+          }
+        }
+      )
+      #if !os(tvOS)
+      .toolbarVisibility(.hidden, for: .tabBar)
+      #endif
     }
 
     if isEmbedded {

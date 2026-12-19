@@ -253,3 +253,57 @@ struct DownloadsProfileTests {
     #expect(ownerView.visibleDownloadedItems().map(\.id) == ["mv-new"])
   }
 }
+
+@MainActor
+struct DownloadPlayerLaunchTests {
+
+  @Test func theLaunchCarriesTheTitleTheProfileAndThatProfilesPlace() throws {
+    let container = try makeContainer("launch-carries")
+    defer { try? FileManager.default.removeItem(at: container) }
+    try seed("[\(entry("mv-a", ageLevel: 1, resume: 600))]", ids: ["mv-a"], in: container)
+    let manager = DownloadManager(containerForTesting: container,
+                                  profileStore: isolatedStore(active: littleKid, cached: [owner, littleKid]))
+    manager.updateResumePosition(itemId: "mv-a", positionSeconds: 90, profileID: littleKid.id)
+
+    let launch = DownloadPlayerLaunch.open(itemID: "mv-a", current: nil, manager: manager)
+
+    #expect(launch?.item.id == "mv-a")
+    #expect(launch?.profileID == littleKid.id)
+    #expect(launch?.resumeSeconds == 90, "the kid's place, not the owner's 600")
+  }
+
+  @Test func aSecondTapWhileOneIsOpenDoesNotReplaceIt() throws {
+    let container = try makeContainer("launch-double-tap")
+    defer { try? FileManager.default.removeItem(at: container) }
+    try seed("[\(entry("mv-a", ageLevel: 1)),\(entry("mv-b", ageLevel: 1))]",
+             ids: ["mv-a", "mv-b"], in: container)
+    let manager = DownloadManager(containerForTesting: container,
+                                  profileStore: isolatedStore(active: owner, cached: [owner]))
+    let first = DownloadPlayerLaunch.open(itemID: "mv-a", current: nil, manager: manager)
+
+    #expect(first != nil)
+    #expect(DownloadPlayerLaunch.open(itemID: "mv-b", current: first, manager: manager) == nil)
+  }
+
+  @Test func aTitleAboveTheProfilesCeilingDoesNotLaunch() throws {
+    let container = try makeContainer("launch-restricted")
+    defer { try? FileManager.default.removeItem(at: container) }
+    try seed("[\(entry("mv-r", ageLevel: 4))]", ids: ["mv-r"], in: container)
+    let manager = DownloadManager(containerForTesting: container,
+                                  profileStore: isolatedStore(active: littleKid, cached: [owner, littleKid]))
+
+    #expect(DownloadPlayerLaunch.open(itemID: "mv-r", current: nil, manager: manager) == nil)
+  }
+
+  @Test func eachLaunchHasItsOwnIdentity() throws {
+    let container = try makeContainer("launch-identity")
+    defer { try? FileManager.default.removeItem(at: container) }
+    try seed("[\(entry("mv-a", ageLevel: 1))]", ids: ["mv-a"], in: container)
+    let manager = DownloadManager(containerForTesting: container,
+                                  profileStore: isolatedStore(active: owner, cached: [owner]))
+    let one = DownloadPlayerLaunch.open(itemID: "mv-a", current: nil, manager: manager)
+    let two = DownloadPlayerLaunch.open(itemID: "mv-a", current: nil, manager: manager)
+
+    #expect(one?.id != two?.id)
+  }
+}
