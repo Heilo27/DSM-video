@@ -1583,28 +1583,84 @@ struct SettingsView: View {
   /// Set when Contact Support could not open a mail composer (TASK-757). Non-nil = alert up.
   @State private var supportMailNotice: String?
 
-  // A15: confirm destructive logout. A14: confirm Change Server (returns to onboarding).
-  @State private var showLogoutConfirm = false
+  @State private var showSignOutConfirm = false
   @State private var showChangeServerConfirm = false
 
   var body: some View {
     @Bindable var appState = appState
 
     let form = Form {
-      // FR-260: "Switch profile" is available once the account has profiles to switch
-      // between. "Manage Profiles" is always here, even for a single-profile account, which has
-      // no picker and so no other way to add a second profile (FR-205, FR-211). Home stays
-      // unchanged for that account: nothing new outside Settings.
+      Section(SettingsText.appearance) {
+        Picker(SettingsText.theme, selection: $themeIDRaw) {
+          ForEach(ThemeID.allCases) { id in
+            Text(id.displayName).tag(id.rawValue)
+          }
+        }
+      }
+
+      Section {
+        Picker(SettingsText.videoQuality, selection: $appState.qualityCap) {
+          Text("Auto").tag("auto")
+          Text("1080p").tag("1080p")
+          Text("720p").tag("720p")
+          Text("480p").tag("480p")
+        }
+
+        Picker(SettingsText.playbackSpeed, selection: $playbackRate) {
+          Text("0.5\u{00D7}").tag(0.5)
+          Text("0.75\u{00D7}").tag(0.75)
+          Text("Normal").tag(1.0)
+          Text("1.25\u{00D7}").tag(1.25)
+          Text("1.5\u{00D7}").tag(1.5)
+          Text("2\u{00D7}").tag(2.0)
+        }
+
+        Toggle("Keep Playing in Background", isOn: $continueAudioInBackground)
+      } header: {
+        Text(SettingsText.playback)
+      } footer: {
+        Text("Video quality caps transcoded resolution; direct-play streams are unaffected. Keep Playing in Background lets audio continue when you lock the screen or switch apps.")
+      }
+
+      #if !os(tvOS)
+      Section {
+        VStack(alignment: .leading, spacing: .dsSpaceXS) {
+          Text(SettingsText.textSize)
+          Slider(value: $subtitleScale, in: 0.7...2.0, step: 0.1)
+          Text(String(format: "%.0f%%", subtitleScale * 100))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        Picker(SettingsText.textColor, selection: $subtitleTextColor) {
+          ForEach(SubtitleStyle.textColorPresets, id: \.hex) { preset in
+            Text(preset.name).tag(preset.hex)
+          }
+        }
+        VStack(alignment: .leading, spacing: .dsSpaceXS) {
+          Text(SettingsText.subtitleBackground)
+          Slider(value: $subtitleBackgroundOpacity, in: 0...1, step: 0.1)
+          Text(subtitleBackgroundOpacity < 0.05 ? "None"
+               : String(format: "%.0f%% black box", subtitleBackgroundOpacity * 100))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      } header: {
+        Text(SettingsText.subtitles)
+      } footer: {
+        Text("Applies to the next video you play.")
+      }
+      #endif
+
       if appState.profiles.count > 1 || appState.canManageProfiles {
-        Section("Profile") {
+        Section(SettingsText.profile) {
           if appState.profiles.count > 1 {
             if let profile = appState.activeProfile {
-              LabeledContent("Watching as", value: profile.name)
+              LabeledContent(SettingsText.watchingAs, value: profile.name)
             }
             Button {
               appState.notePickerTrigger(.switchRequested)
             } label: {
-              Label("Switch Profile", systemImage: "person.2")
+              Label(SettingsText.switchProfile, systemImage: "person.2")
             }
             .accessibilityIdentifier("settings.switchProfile")
           }
@@ -1613,16 +1669,21 @@ struct SettingsView: View {
       }
 
       Section {
-        // A14: read-only connected-server display + Change Server (mirrors tvOS).
-        // TASK-809: long QuickConnect/DDNS URLs must truncate rather than overflow the row.
-        LabeledContent("Connected To") {
+        LabeledContent(SettingsText.connectedTo) {
           Text(appState.baseURL.isEmpty ? "Unknown" : appState.baseURL)
             .lineLimit(1)
             .truncationMode(.middle)
         }
         if !appState.username.isEmpty {
-          LabeledContent("Signed in as", value: appState.username)
+          LabeledContent(SettingsText.signedInAs, value: appState.username)
         }
+        NavigationLink {
+          DiagnosticLogView()
+        } label: {
+          Label(SettingsText.diagnosticLog, systemImage: "stethoscope")
+        }
+        .accessibilityLabel(SettingsText.diagnosticLog)
+        .accessibilityHint("Recent activity, for troubleshooting sign-in and loading problems")
         Button {
           showChangeServerConfirm = true
         } label: {
@@ -1640,15 +1701,11 @@ struct SettingsView: View {
         }
         Toggle("Stay Signed In", isOn: $appState.rememberMe)
       } header: {
-        Text("Server")
+        Text(SettingsText.server)
       } footer: {
         Text("DSVideoServer listens on port 5000 by default. Change this only if you've reconfigured DSVideoServer on your NAS.")
       }
 
-      // Dual addressing. This used to sit on the first-run setup screen as "Remote address
-      // (optional)", where a brand-new user had no way to know whether they needed it —
-      // it is a power-user concept that only makes sense once you already have a working
-      // connection to compare against. It belongs here.
       Section {
         HStack {
           Text("Home")
@@ -1678,23 +1735,20 @@ struct SettingsView: View {
         Text("Optional. Set both and the app picks whichever works from where you are — your local address at home, your remote one everywhere else. Leave these alone if one address already works.")
       }
 
-      // Pair Apple TV — the GENERATE half of the pairing flow (FR-117).
-      //
-      // /auth/pairing/generate requires a bearer token; /auth/pairing/exchange does not. So
-      // whichever device is SIGNED IN mints the code and the signed-out one redeems it. Both
-      // directions work: this section mints for a new Apple TV (redeemed in TVPairingView),
-      // and a signed-in TV's "Pair iOS Device" mints for a new phone (redeemed in
-      // ServerSetupView's "Have a code from your Apple TV?"). The code carries this device's
-      // connection details, so the redeeming device needs no address typed (TASK-972).
+      Section {
+        Toggle("Download over Wi-Fi Only", isOn: $downloadsWifiOnly)
+      } header: {
+        Text("Downloads")
+      } footer: {
+        Text("When on, downloads pause on cellular and resume once you're back on Wi-Fi. Recommended to avoid large data charges.")
+      }
+
       #if os(iOS)
       if appState.sessionToken != nil {
         Section {
           if let code = appState.pairingCode {
             VStack(alignment: .leading, spacing: .dsSpaceSM) {
               Text(code)
-                // Deliberately outside the theme type scale (TASK-951): a pairing code is read
-                // digit by digit, so it is fixed-size and monospaced on every theme. The tvOS
-                // counterpart is Font.dsTVCode.
                 .font(.system(size: 40, weight: .bold, design: .monospaced))
                 .tracking(6)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -1730,75 +1784,6 @@ struct SettingsView: View {
       }
       #endif
 
-      Section {
-        Picker("Video Quality", selection: $appState.qualityCap) {
-          Text("Auto").tag("auto")
-          Text("1080p").tag("1080p")
-          Text("720p").tag("720p")
-          Text("480p").tag("480p")
-        }
-
-        Picker("Playback Speed", selection: $playbackRate) {
-          Text("0.5\u{00D7}").tag(0.5)
-          Text("0.75\u{00D7}").tag(0.75)
-          Text("Normal").tag(1.0)
-          Text("1.25\u{00D7}").tag(1.25)
-          Text("1.5\u{00D7}").tag(1.5)
-          Text("2\u{00D7}").tag(2.0)
-        }
-
-        Toggle("Keep Playing in Background", isOn: $continueAudioInBackground)
-      } header: {
-        Text("Playback")
-      } footer: {
-        Text("Video quality caps transcoded resolution; direct-play streams are unaffected. Keep Playing in Background lets audio continue when you lock the screen or switch apps.")
-      }
-
-      Section {
-        Toggle("Download over Wi-Fi Only", isOn: $downloadsWifiOnly)
-      } header: {
-        Text("Downloads")
-      } footer: {
-        Text("When on, downloads pause on cellular and resume once you're back on Wi-Fi. Recommended to avoid large data charges.")
-      }
-
-      Section("Appearance") {
-        Picker("Theme", selection: $themeIDRaw) {
-          ForEach(ThemeID.allCases) { id in
-            Text(id.displayName).tag(id.rawValue)
-          }
-        }
-      }
-
-      #if !os(tvOS)
-      Section {
-        VStack(alignment: .leading, spacing: .dsSpaceXS) {
-          Text("Text Size")
-          Slider(value: $subtitleScale, in: 0.7...2.0, step: 0.1)
-          Text(String(format: "%.0f%%", subtitleScale * 100))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        Picker("Text Color", selection: $subtitleTextColor) {
-          ForEach(SubtitleStyle.textColorPresets, id: \.hex) { preset in
-            Text(preset.name).tag(preset.hex)
-          }
-        }
-        VStack(alignment: .leading, spacing: .dsSpaceXS) {
-          Text("Background")
-          Slider(value: $subtitleBackgroundOpacity, in: 0...1, step: 0.1)
-          Text(subtitleBackgroundOpacity < 0.05 ? "None"
-               : String(format: "%.0f%% black box", subtitleBackgroundOpacity * 100))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-      } header: {
-        Text("Subtitles")
-      } footer: {
-        Text("Applies to the next video you play.")
-      }
-      #endif
-
       Section("Help") {
         NavigationLink {
           HowToView()
@@ -1821,19 +1806,6 @@ struct SettingsView: View {
         } label: {
           Label("Contact Support", systemImage: "envelope")
         }
-
-        // Deliberately a NavigationLink inside the Form, NOT a toolbar item: tvOS does not
-        // render ToolbarItem(placement: .topBar*) at all, which is how the library search
-        // control shipped invisible on the TV. A Form row is focusable and visible on both
-        // platforms, and this screen exists precisely for the device that is hardest to
-        // debug — it has to actually be reachable there.
-        NavigationLink {
-          DiagnosticLogView()
-        } label: {
-          Label("Diagnostic Log", systemImage: "stethoscope")
-        }
-        .accessibilityLabel("Diagnostic Log")
-        .accessibilityHint("Recent activity, for troubleshooting sign-in and loading problems")
       }
 
       Section {
@@ -1848,14 +1820,13 @@ struct SettingsView: View {
       }
 
       Section {
-        Button("Logout", role: .destructive) { showLogoutConfirm = true }
+        Button(SettingsText.signOut, role: .destructive) { showSignOutConfirm = true }
       }
     }
-    .navigationTitle("Settings")
-    // A15: confirm before signing out.
-    .confirmationDialog("Log out of \(AppInfo.displayName)?",
-                        isPresented: $showLogoutConfirm, titleVisibility: .visible) {
-      Button("Log Out", role: .destructive) { appState.logout() }
+    .navigationTitle(SettingsText.screenTitle)
+    .confirmationDialog(SettingsText.signOutConfirmTitle,
+                        isPresented: $showSignOutConfirm, titleVisibility: .visible) {
+      Button(SettingsText.signOut, role: .destructive) { appState.logout() }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("You'll need to sign in again to access your library.")
@@ -1930,7 +1901,7 @@ struct HowToView: View {
         HowToStep(
           number: "4",
           title: "Tap Login",
-          detail: "The app connects to DSVideoServer and loads your library. Your session is saved so you won't need to log in again unless you log out manually."
+          detail: "The app connects to DSVideoServer and loads your library. Your session is saved so you won't need to log in again unless you sign out manually."
         )
       } header: {
         Label("Logging In", systemImage: "person.badge.key")

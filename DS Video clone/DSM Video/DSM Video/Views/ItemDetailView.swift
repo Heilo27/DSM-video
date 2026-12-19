@@ -307,7 +307,7 @@ struct ItemDetailView: View {
                 }
               }
             }
-            Button("Fix Metadata", systemImage: "magnifyingglass") {
+            Button(fixInfoName, systemImage: "magnifyingglass") {
               showMetadataFixer = true
             }
           } label: {
@@ -317,7 +317,7 @@ struct ItemDetailView: View {
         }
       }
       .sheet(isPresented: $showMetadataFixer) {
-        MetadataFixerSheet(itemID: itemID, initialQuery: shownTitle) {
+        MetadataFixerSheet(title: fixInfoName, itemID: itemID, initialQuery: shownTitle) {
           detail = nil
           Task { await load() }
         }
@@ -547,6 +547,10 @@ struct ItemDetailView: View {
   #endif
 
   // MARK: - Episode strings shared by both platforms
+
+  private var fixInfoName: String {
+    episodeBadge == nil ? MetadataFixText.movieAction : MetadataFixText.episodeAction
+  }
 
   private var episodeBadge: String? {
     if let s = seasonNumber, let e = episodeNumber { return "S\(s) · E\(e)" }
@@ -1508,6 +1512,7 @@ private struct MetadataFixerSheet: View {
   @Environment(AppState.self) private var appState
   @Environment(\.dismiss) private var dismiss
 
+  let title: String
   let itemID: String
   let initialQuery: String
   let onApplied: () -> Void
@@ -1519,7 +1524,8 @@ private struct MetadataFixerSheet: View {
   @State private var error: String?
   @State private var applied = false
 
-  init(itemID: String, initialQuery: String, onApplied: @escaping () -> Void) {
+  init(title: String, itemID: String, initialQuery: String, onApplied: @escaping () -> Void) {
+    self.title = title
     self.itemID = itemID
     self.initialQuery = initialQuery
     self.onApplied = onApplied
@@ -1596,7 +1602,7 @@ private struct MetadataFixerSheet: View {
             .listRowBackground(Color.dsSurface)
         }
       }
-      .navigationTitle("Fix Metadata")
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {

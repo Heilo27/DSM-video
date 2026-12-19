@@ -49,7 +49,7 @@ struct DiagnosticLogView: View {
     .background(Color.dsBackground.ignoresSafeArea())
     #else
     .background(Color.dsBackground)
-    .navigationTitle("Diagnostic Log")
+    .navigationTitle(SettingsText.diagnosticLog)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button("Refresh", action: reload)
@@ -71,7 +71,7 @@ struct DiagnosticLogView: View {
     let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
     return VStack(alignment: .leading, spacing: Self.headerSpacing) {
       #if os(tvOS)
-      Text("Diagnostic Log")
+      Text(SettingsText.diagnosticLog)
         .font(.dsTVTitle)
         .foregroundStyle(.white)
         .accessibilityAddTraits(.isHeader)

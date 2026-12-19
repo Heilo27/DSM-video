@@ -1,0 +1,34 @@
+import Foundation
+
+enum SettingsText {
+  static let screenTitle = "Settings"
+
+  static let appearance = "Appearance"
+  static let playback = "Playback"
+  static let subtitles = "Subtitles"
+  static let profile = "Profile"
+  static let server = "Server"
+
+  static let theme = "Theme"
+  static let videoQuality = "Video Quality"
+  static let playbackSpeed = "Playback Speed"
+  static let textSize = "Text Size"
+  static let textColor = "Text Color"
+  static let subtitleBackground = "Subtitle Background"
+  static let switchProfile = "Switch Profile"
+  static let manageProfiles = "Manage Profiles"
+  static let diagnosticLog = "Diagnostic Log"
+
+  static let watchingAs = "Watching as"
+  static let connectedTo = "Connected to"
+  static let signedInAs = "Signed in as"
+
+  static let signOut = "Sign Out"
+  static let signOutConfirmTitle = "Sign out?"
+}
+
+enum MetadataFixText {
+  static let showAction = "Fix Show Info"
+  static let movieAction = "Fix Movie Info"
+  static let episodeAction = "Fix Episode Info"
+}

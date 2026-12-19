@@ -18,16 +18,16 @@ enum TVSettingsRow: String, CaseIterable, Hashable, Identifiable {
 
   var title: String {
     switch self {
-    case .theme: "Theme"
-    case .quality: "Video Quality"
-    case .speed: "Playback Speed"
-    case .textSize: "Text Size"
-    case .textColor: "Text Color"
-    case .background: "Subtitle Background"
-    case .switchProfile: "Switch Profile"
-    case .manageProfiles: "Manage Profiles"
-    case .diagnosticLog: "Diagnostic Log"
-    case .signOut: "Sign Out"
+    case .theme: SettingsText.theme
+    case .quality: SettingsText.videoQuality
+    case .speed: SettingsText.playbackSpeed
+    case .textSize: SettingsText.textSize
+    case .textColor: SettingsText.textColor
+    case .background: SettingsText.subtitleBackground
+    case .switchProfile: SettingsText.switchProfile
+    case .manageProfiles: SettingsText.manageProfiles
+    case .diagnosticLog: SettingsText.diagnosticLog
+    case .signOut: SettingsText.signOut
     }
   }
 
@@ -164,8 +164,8 @@ struct TVSettingsView: View {
       .fullScreenCover(isPresented: $showLog) {
         DiagnosticLogView()
       }
-      .alert("Sign out?", isPresented: $confirmSignOut) {
-        Button("Sign Out", role: .destructive) {
+      .alert(SettingsText.signOutConfirmTitle, isPresented: $confirmSignOut) {
+        Button(SettingsText.signOut, role: .destructive) {
           appState.logout()
           dismiss()
         }
@@ -223,7 +223,7 @@ struct TVSettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
-      Text("Settings")
+      Text(SettingsText.screenTitle)
         .font(.dsTVLargeTitle)
         .foregroundStyle(Color.dsTextPrimary)
     }
@@ -263,19 +263,19 @@ struct TVSettingsView: View {
   private var settingsList: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: .dsSpaceMD) {
-        section("Appearance", rows: [.theme])
-        section("Playback", rows: [.quality, .speed])
-        section("Subtitles", rows: [.textSize, .textColor, .background])
+        section(SettingsText.appearance, rows: [.theme])
+        section(SettingsText.playback, rows: [.quality, .speed])
+        section(SettingsText.subtitles, rows: [.textSize, .textColor, .background])
         if appState.profiles.count > 1 || appState.canManageProfiles {
-          section("Profile", rows: profileRows) {
+          section(SettingsText.profile, rows: profileRows) {
             if appState.profiles.count > 1, let profile = appState.activeProfile {
-              infoLine("Watching as", profile.name)
+              infoLine(SettingsText.watchingAs, profile.name)
             }
           }
         }
-        section("Server", rows: [.diagnosticLog]) {
-          infoLine("Connected to", serverStateText)
-          infoLine("Signed in as", appState.username)
+        section(SettingsText.server, rows: [.diagnosticLog]) {
+          infoLine(SettingsText.connectedTo, serverStateText)
+          infoLine(SettingsText.signedInAs, appState.username)
         }
         row(.signOut)
           .padding(.top, .dsSpaceXXXL)

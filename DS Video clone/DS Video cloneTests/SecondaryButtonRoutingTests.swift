@@ -45,7 +45,7 @@ struct SecondaryButtonRoutingTests {
     Site(name: "pairing Generate New Code", file: "Views/TVPairingView.swift",
          opener: "Button {", anchor: "Text(\"Generate New Code\")"),
     Site(name: "home Sign Out", file: "Views/TVMainView.swift",
-         opener: "Button {", anchor: "Label(\"Sign Out\""),
+         opener: "Button {", anchor: "Label(SettingsText.signOut"),
     Site(name: "iOS rail Retry", file: "Views/CollectionViews.swift",
          opener: "Button {", anchor: "Task { await appState.loadCollections() }"),
   ]
@@ -64,7 +64,7 @@ struct SecondaryButtonRoutingTests {
     let binds: [(file: String, anchor: String, bound: String)] = [
       ("Views/ProfileViews.swift", "Button(\"Done\", action: close)", ".focused($focusedControl, equals: .done)"),
       ("Views/TVPairingView.swift", "Text(\"Generate New Code\")", ".focused($control, equals: .generateNew)"),
-      ("Views/TVMainView.swift", "Label(\"Sign Out\"", ".focused($homeControl, equals: .signOut)"),
+      ("Views/TVMainView.swift", "Label(SettingsText.signOut", ".focused($homeControl, equals: .signOut)"),
     ]
     for b in binds {
       let lines = try source(b.file)

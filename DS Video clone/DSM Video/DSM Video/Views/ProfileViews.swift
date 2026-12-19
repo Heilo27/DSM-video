@@ -266,7 +266,7 @@ struct ProfilePickerView: View {
         Button {
           management = .manage
         } label: {
-          Label("Manage Profiles", systemImage: "pencil")
+          Label(SettingsText.manageProfiles, systemImage: "pencil")
             .font(ProfileMetrics.body.weight(.semibold))
             #if os(iOS)
             .padding(.horizontal, .dsSpaceXL).padding(.vertical, 10)
@@ -793,7 +793,7 @@ struct ProfileManagementView: View {
       ProfileBackdrop()
       VStack(spacing: ProfileMetrics.spacing) {
         Spacer(minLength: 0)
-        Text("Manage Profiles")
+        Text(SettingsText.manageProfiles)
           .font(ProfileMetrics.title)
           .foregroundStyle(.white)
           .accessibilityAddTraits(.isHeader)
@@ -1450,7 +1450,7 @@ struct ManageProfilesSettingsRow: View {
       Button {
         management = .manage
       } label: {
-        Label("Manage Profiles", systemImage: "person.crop.circle.badge.plus")
+        Label(SettingsText.manageProfiles, systemImage: "person.crop.circle.badge.plus")
       }
       .focused($focused)
       .accessibilityHint("Add, edit or remove profiles. Requires the owner's PIN")

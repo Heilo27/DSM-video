@@ -194,6 +194,16 @@ points at the sides and 60 at the top and bottom, and the title, synopsis, Resum
 *Derivation:* Ryan, 2026-12-19, hill-climb round 1 design decision for the show page; round 2 fixes 1 to 3 and
 the show synopsis. Supersedes the Apple TV layout described under the Resume / Play button; extends FR-006.
 
+**FR-316 [STATED, Ryan, 2026-12-19]** — *iPhone and iPad match the Apple TV design.* The three apps read as one
+product while each stays native to touch. One name per action everywhere: "Sign Out" (never Logout or Log Out),
+"Fix Show Info", "Fix Movie Info" and "Fix Episode Info". iPhone and iPad Settings use the same section names and
+order as Apple TV Settings with plain text labels: Appearance, Playback, Subtitles, Profile (only when the
+account has more than one profile or can manage them), Server, then the settings only a phone or tablet has
+(Addresses, Downloads, Apple TV pairing, Help, Support, About), and Sign Out last. The Server section holds
+Connected to, Signed in as, the Diagnostic Log and the server settings. The subtitle setting that adds a dark
+band is named "Subtitle Background". Signing out asks "Sign out?" first.
+*Derivation:* Ryan, 2026-12-19, approval to bring the new Apple TV design to iPhone and iPad. Extends FR-309 and FR-310.
+
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
 titles visible to the **active profile** under its age ceiling (FRD-002 §6–§7). Titles hidden by the

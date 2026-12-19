@@ -482,7 +482,7 @@ private struct TVShowPageView: View {
     Button {
       showMetadataFixer = true
     } label: {
-      Label("Fix Show Info", systemImage: "magnifyingglass")
+      Label(MetadataFixText.showAction, systemImage: "magnifyingglass")
     }
     .accessibilityIdentifier(A11y.ShowPage.fixInfoButton)
     .accessibilityHint("Search and correct this show's title, year and artwork")
@@ -1159,7 +1159,7 @@ private struct TVShowDetailScrollView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
-          Button("Fix Metadata", systemImage: "magnifyingglass") {
+          Button(MetadataFixText.showAction, systemImage: "magnifyingglass") {
             showMetadataFixer = true
           }
         } label: {
@@ -1848,11 +1848,7 @@ private struct TVShowMetadataFixerSheet: View {
         .listRowBackground(Color.dsSurfaceHigh)
         #endif
       }
-      #if os(tvOS)
-      .navigationTitle("Fix Show Info")
-      #else
-      .navigationTitle("Fix Show Metadata")
-      #endif
+      .navigationTitle(MetadataFixText.showAction)
       #if !os(tvOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

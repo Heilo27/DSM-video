@@ -254,7 +254,7 @@ private struct TVHomeView: View {
                 Button {
                   appState.logout()
                 } label: {
-                  Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                  Label(SettingsText.signOut, systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 // Sign Out is the SECONDARY action beside Retry, drawn quieter (raised-surface
                 // fill, not the accent), at the same width as Retry.
