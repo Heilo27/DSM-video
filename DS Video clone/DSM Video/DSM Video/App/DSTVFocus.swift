@@ -11,6 +11,7 @@ enum DSTVFocusKind {
 
 enum DSTVFocusLook {
     static let platter = Color.white
+    static let selectedFill = Color.white.opacity(0.3)
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)
     static let controlHeight: CGFloat = 72
     static let rowHeight: CGFloat = 84
@@ -39,6 +40,7 @@ struct DSTVFocusBody: View {
     let kind: DSTVFocusKind
     var fillsWidth: Bool = false
     var minWidth: CGFloat?
+    var selected: Bool = false
 
     @Environment(\.isFocused) private var isFocused
     @Environment(\.isEnabled) private var isEnabled
@@ -52,6 +54,7 @@ struct DSTVFocusBody: View {
     private var fill: Color {
         if focused { return DSTVFocusLook.platter }
         if !isEnabled { return Color.dsSurface }
+        if selected { return DSTVFocusLook.selectedFill }
         return kind == .primary ? Color.dsAccent : Color.dsSurfaceRaised.opacity(0.9)
     }
 
@@ -109,9 +112,10 @@ struct DSTVFocusStyle: ButtonStyle {
     let kind: DSTVFocusKind
     var fillsWidth: Bool = false
     var minWidth: CGFloat?
+    var selected: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
-        DSTVFocusBody(configuration: configuration, kind: kind, fillsWidth: fillsWidth, minWidth: minWidth)
+        DSTVFocusBody(configuration: configuration, kind: kind, fillsWidth: fillsWidth, minWidth: minWidth, selected: selected)
     }
 }
 
@@ -120,8 +124,8 @@ extension View {
         buttonStyle(DSTVFocusStyle(kind: .row))
     }
 
-    func dsTVControl(fillsWidth: Bool = false, minWidth: CGFloat? = nil) -> some View {
-        buttonStyle(DSTVFocusStyle(kind: .control, fillsWidth: fillsWidth, minWidth: minWidth))
+    func dsTVControl(fillsWidth: Bool = false, minWidth: CGFloat? = nil, selected: Bool = false) -> some View {
+        buttonStyle(DSTVFocusStyle(kind: .control, fillsWidth: fillsWidth, minWidth: minWidth, selected: selected))
     }
 
     func dsTVCard() -> some View {

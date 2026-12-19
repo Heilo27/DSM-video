@@ -123,6 +123,7 @@ private struct TVShowPageView: View {
     case resume
     case tab(Int)
     case card(Int)
+    case more
     case fixInfo
     case retry
   }
@@ -134,6 +135,7 @@ private struct TVShowPageView: View {
   }
 
   @State private var seasons: [TVSeason] = []
+  @State private var showSummary: String?
   @State private var isLoading = false
   @State private var reloadRequested = false
   @State private var error: String?
@@ -217,54 +219,18 @@ private struct TVShowPageView: View {
   }
 
   private var backdrop: some View {
-    ZStack {
-      Color.dsBackground
-      Color.clear
-        .overlay(alignment: .top) { backdropArt }
-        .clipped()
-      LinearGradient(
-        stops: [
-          .init(color: Color.dsBackground.opacity(0.85), location: 0),
-          .init(color: Color.dsBackground.opacity(0.45), location: 0.5),
-          .init(color: Color.dsBackground.opacity(0.05), location: 1)
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-      )
-      LinearGradient(
-        stops: [
-          .init(color: Color.clear, location: 0.25),
-          .init(color: Color.dsBackground.opacity(0.55), location: 0.6),
-          .init(color: Color.dsBackground.opacity(0.9), location: 1)
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-    }
-    .ignoresSafeArea()
-    .accessibilityHidden(true)
+    TVArtworkBackdrop(art: backdropArt)
+      .ignoresSafeArea()
   }
 
-  @ViewBuilder
-  private var backdropArt: some View {
+  private var backdropArt: TVBackdropArt {
     if appState.isDemoMode, let assetName = DemoData.posterAssetNames[show.id] {
-      Image(assetName)
-        .resizable()
-        .scaledToFill()
-    } else if let posterId = show.posterImageId {
-      AuthenticatedImage(
-        url: appState.api.imageURL(id: posterId, width: 1400, version: show.metadataVersion),
-        token: appState.sessionToken,
-        usesTunnelCookie: appState.api.usesTunnelCookie
-      )
-      .scaledToFill()
-    } else {
-      LinearGradient(
-        colors: [Color.dsSurfaceRaised, Color.dsBackground],
-        startPoint: .topTrailing,
-        endPoint: .bottomLeading
-      )
+      return .poster(.asset(assetName))
     }
+    if let posterId = show.posterImageId {
+      return .poster(.remote(appState.api.imageURL(id: posterId, width: 1000, version: show.metadataVersion)))
+    }
+    return .missing
   }
 
   private var content: some View {
@@ -315,17 +281,43 @@ private struct TVShowPageView: View {
   }
 
   private var pageBody: some View {
-    VStack(alignment: .leading, spacing: .dsSpaceXL) {
+    VStack(alignment: .leading, spacing: Self.groupSpacing) {
       header
-      resumeSlot
-      if seasons.count > 1 { seasonTabs }
-      shelf
-      fixInfoButton
+      actionRow
+      VStack(alignment: .leading, spacing: Self.itemSpacing) {
+        if seasons.count > 1 { seasonTabs }
+        shelf
+      }
     }
   }
 
+  private static let itemSpacing: CGFloat = 24
+  private static let groupSpacing: CGFloat = 48
+
   private var header: some View {
-    VStack(alignment: .leading, spacing: .dsSpaceSM) {
+    VStack(alignment: .leading, spacing: Self.itemSpacing) {
+      titleBlock
+      synopsis
+    }
+  }
+
+  @ViewBuilder
+  private var synopsis: some View {
+    if let text = showSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+      Text(text)
+        .font(.dsTVBodyLarge)
+        .foregroundStyle(Color.dsTextPrimary.opacity(0.85))
+        .lineLimit(3)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: Self.synopsisWidth, alignment: .leading)
+        .accessibilityIdentifier(A11y.ShowPage.synopsis)
+    }
+  }
+
+  private static let synopsisWidth: CGFloat = 1100
+
+  private var titleBlock: some View {
+    VStack(alignment: .leading, spacing: Self.itemSpacing) {
       Text(show.title)
         .font(.dsTVLargeTitle)
         .foregroundStyle(Color.dsTextPrimary)
@@ -346,9 +338,32 @@ private struct TVShowPageView: View {
         }
       }
       .font(.dsTVBody)
-      .foregroundStyle(Color.dsTextSecondary)
+      .foregroundStyle(Color.dsTextPrimary.opacity(0.85))
     }
     .accessibilityElement(children: .combine)
+  }
+
+  private var actionRow: some View {
+    HStack(spacing: Self.itemSpacing) {
+      resumeSlot
+      moreMenu
+    }
+  }
+
+  private var moreMenu: some View {
+    Menu {
+      fixInfoAction
+    } label: {
+      Label("More", systemImage: "ellipsis")
+    }
+    .dsTVControl()
+    .focused($focus, equals: .more)
+    .onMoveCommand { direction in
+      if direction == .down, selectedEpisodes != nil { focus = .card(entryIndex) }
+    }
+    .accessibilityIdentifier(A11y.ShowPage.moreButton)
+    .accessibilityLabel("More")
+    .accessibilityHint("Fix this show's information")
   }
 
   private var resumeSlot: some View {
@@ -382,20 +397,16 @@ private struct TVShowPageView: View {
   private var seasonTabs: some View {
     ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: .dsSpaceMD) {
+        HStack(spacing: Self.itemSpacing) {
           ForEach(seasons.identified) { item in
             let selected = item.id == selectedSeasonIndex
             Button {
               selectSeason(item.id)
             } label: {
-              VStack(spacing: 6) {
-                Text("Season \(item.value.seasonNumber)")
-                Capsule()
-                  .fill(selected ? Color.dsAccent : Color.clear)
-                  .frame(width: 36, height: 4)
-              }
+              Text("Season \(item.value.seasonNumber)")
+                .multilineTextAlignment(.center)
             }
-            .dsTVControl()
+            .dsTVControl(minWidth: 200, selected: selected)
             .focused($focus, equals: .tab(item.id))
             .id(item.id)
             .accessibilityIdentifier(A11y.ShowPage.seasonTab(item.id))
@@ -426,7 +437,10 @@ private struct TVShowPageView: View {
               focus: $focus,
               shelfOwnsFocus: { if case .card = focus { return true } else { return false } }(),
               resumeHasFocus: focus == .resume,
-              open: { index in episodeNav = EpisodeNav(seasonIndex: seasonIndex, index: index) }
+              open: { index in episodeNav = EpisodeNav(seasonIndex: seasonIndex, index: index) },
+              moveUp: {
+                if seasons.count > 1 { focus = .tab(seasonIndex) }
+              }
             )
             .id(seasonIndex)
           }
@@ -464,16 +478,20 @@ private struct TVShowPageView: View {
     .frame(maxWidth: .infinity, minHeight: TVShowEpisodeShelf.height, alignment: .leading)
   }
 
-  private var fixInfoButton: some View {
+  private var fixInfoAction: some View {
     Button {
       showMetadataFixer = true
     } label: {
       Label("Fix Show Info", systemImage: "magnifyingglass")
     }
-    .dsTVControl()
-    .focused($focus, equals: .fixInfo)
     .accessibilityIdentifier(A11y.ShowPage.fixInfoButton)
     .accessibilityHint("Search and correct this show's title, year and artwork")
+  }
+
+  private var fixInfoButton: some View {
+    fixInfoAction
+      .dsTVControl()
+      .focused($focus, equals: .fixInfo)
   }
 
   private func selectSeason(_ index: Int) {
@@ -498,6 +516,7 @@ private struct TVShowPageView: View {
 
   private func resetForReload() {
     seasons = []
+    showSummary = nil
     resume = nil
     episodesBySeason = [:]
     seasonErrors = [:]
@@ -515,6 +534,7 @@ private struct TVShowPageView: View {
     guard !isLoading else { return }
     if appState.isDemoMode {
       seasons = DemoData.seasons(for: show.id)
+      showSummary = DemoData.showSummary(for: show.id)
       chooseInitialSeason()
       await resolveResumePoint()
       return
@@ -533,6 +553,7 @@ private struct TVShowPageView: View {
       let resp = try await appState.api.tvShowSeasons(showId: show.id, libraryId: library.id)
       guard version == appState.profileContentVersion else { reloadRequested = true; return }
       seasons = resp.seasons
+      showSummary = resp.summary
       error = nil
       chooseInitialSeason()
       await resolveResumePoint()
@@ -600,6 +621,7 @@ private struct TVShowEpisodeShelf: View {
   let shelfOwnsFocus: Bool
   let resumeHasFocus: Bool
   let open: (Int) -> Void
+  let moveUp: () -> Void
 
   static let height: CGFloat = TVShowEpisodeCard.height + DSTVFocusLook.focusHeadroom * 2
 
@@ -620,6 +642,9 @@ private struct TVShowEpisodeShelf: View {
             }
             .dsTVCard()
             .focused(focus, equals: .card(item.id))
+            .onMoveCommand { direction in
+              if direction == .up { moveUp() }
+            }
             .id(item.id)
             .accessibilityIdentifier(A11y.ShowPage.episodeCard(item.id))
             .accessibilityLabel(TVShowEpisodeCard.accessibilityLabel(for: item.value, fallbackNumber: item.id + 1))
@@ -641,6 +666,7 @@ private struct TVShowEpisodeShelf: View {
 
 private struct TVShowEpisodeCard: View {
   @Environment(AppState.self) private var appState
+  @Environment(\.dsTVFocused) private var focused
   let episode: ItemSummary
   let fallbackNumber: Int
 
@@ -671,17 +697,17 @@ private struct TVShowEpisodeCard: View {
       VStack(alignment: .leading, spacing: 6) {
         Text(episode.title)
           .font(.dsTVLabel)
-          .foregroundStyle(Color.dsTextPrimary)
+          .foregroundStyle(focused ? DSTVFocusLook.ink : Color.dsTextPrimary)
           .lineLimit(1)
         if let seconds = episode.durationSeconds, seconds > 0 {
           Text(formatDuration(seconds))
-            .font(.dsTVCaption)
-            .foregroundStyle(Color.dsTextSecondary)
+            .font(.dsTVLabel)
+            .foregroundStyle(focused ? DSTVFocusLook.ink.opacity(0.75) : Color.dsTextPrimary.opacity(0.85))
         }
       }
       .padding(.horizontal, .dsSpaceMD)
       .frame(width: Self.width, height: Self.textHeight, alignment: .leading)
-      .background(Color.dsSurfaceRaised)
+      .background(focused ? DSTVFocusLook.platter : Color.dsSurfaceRaised)
     }
     .frame(width: Self.width, height: Self.height)
     .accessibilityElement(children: .ignore)
@@ -693,11 +719,11 @@ private struct TVShowEpisodeCard: View {
       .overlay { artImage }
       .overlay(alignment: .topLeading) {
         Text("E\(number)")
-          .font(.dsTVCaptionEmphasis.monospacedDigit())
-          .foregroundStyle(Color.dsTextPrimary)
+          .font(.dsTVLabel.monospacedDigit())
+          .foregroundStyle(Color.white)
           .padding(.horizontal, .dsSpaceSM)
           .padding(.vertical, 4)
-          .background(Capsule().fill(Color.dsBackground.opacity(0.75)))
+          .background(Capsule().fill(Color.black.opacity(0.8)))
           .padding(.dsSpaceSM)
       }
       .overlay(alignment: .topTrailing) {

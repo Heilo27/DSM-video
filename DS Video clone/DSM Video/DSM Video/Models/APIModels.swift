@@ -205,6 +205,7 @@ struct TVSeason: Decodable, Hashable {
 
 struct TVSeasonsResponse: Decodable {
   let seasons: [TVSeason]
+  let summary: String?
 }
 
 struct ItemDetail: Decodable, Identifiable {
