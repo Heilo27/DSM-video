@@ -124,7 +124,8 @@ def run_suite(timeout=1200):
     """Run the unit suite. Returns True if PASSED (mutation SURVIVED)."""
     cmd = ["xcodebuild", "test", "-project", PROJ, "-scheme", "DSM Video",
            "-destination", f"platform=iOS Simulator,id={SIM}",
-           "-derivedDataPath", DD, "-only-testing:DSM VideoTests"]
+           "-derivedDataPath", DD, "-only-testing:DSM VideoTests",
+           "-parallel-testing-enabled", "NO"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         out = r.stdout
