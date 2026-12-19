@@ -435,9 +435,9 @@ struct GestureVideoPlayer: View {
     @ViewBuilder
     private func controlsLayer(geometry: GeometryProxy) -> some View {
         #if os(tvOS)
-        tvControlsOverlay
-            .disabled(showCaptionsPicker)
-            .opacity(showCaptionsPicker ? 0.35 : 1)
+        if !showCaptionsPicker {
+            tvControlsOverlay
+        }
         #else
         controlsOverlay(geometry: geometry)
         #endif
@@ -1473,13 +1473,13 @@ struct GestureVideoPlayer: View {
 
             HStack {
                 Text(formatTime(currentTime))
-                    .font(.dsTVCaption.monospacedDigit())
+                    .font(.dsTVLabel.monospacedDigit())
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .fixedSize()
                 Spacer()
                 Text("-\(formatTime(max(0, duration - currentTime)))")
-                    .font(.dsTVCaption.monospacedDigit())
+                    .font(.dsTVLabel.monospacedDigit())
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .fixedSize()
@@ -1490,13 +1490,18 @@ struct GestureVideoPlayer: View {
 
     private func tvScrubberBar(focused: Bool) -> some View {
         let fraction = duration > 0 ? min(max(currentTime / duration, 0), 1) : 0
-        let barHeight: CGFloat = focused ? 22 : 14
-        let knob: CGFloat = 40
+        let barHeight: CGFloat = focused ? 30 : 12
+        let knobHeight: CGFloat = 56
+        let knobMinWidth: CGFloat = 112
         return GeometryReader { geo in
             let width = geo.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.3)).frame(height: barHeight)
-                Capsule().fill(Color.white).frame(width: width * fraction, height: barHeight)
+                Capsule()
+                    .fill(Color.white.opacity(focused ? 0.45 : 0.25))
+                    .frame(height: barHeight)
+                Capsule()
+                    .fill(Color.white.opacity(focused ? 1 : 0.7))
+                    .frame(width: width * fraction, height: barHeight)
                 if duration > 0 {
                     ForEach(chapters.dropFirst(), id: \.id) { chapter in
                         Rectangle()
@@ -1506,24 +1511,36 @@ struct GestureVideoPlayer: View {
                     }
                 }
                 if focused {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: knob, height: knob)
+                    Text(formatTime(currentTime))
+                        .font(.dsTVLabel.monospacedDigit())
+                        .foregroundStyle(.black)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 20)
+                        .frame(minWidth: knobMinWidth, minHeight: knobHeight)
+                        .background(Capsule().fill(Color.white))
                         .shadow(color: .black.opacity(0.5), radius: 10, x: 0, y: 4)
-                        .offset(x: width * fraction - knob / 2)
+                        .position(x: width * fraction, y: geo.size.height / 2)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: 48)
+        .frame(height: 64)
         .animation(.easeOut(duration: 0.15), value: focused)
         .contentShape(Rectangle())
     }
 
+    private static let tvTransportWidth: CGFloat = 136
+
+    private var tvTransportContentWidth: CGFloat {
+        Self.tvTransportWidth - 2 * DSTVFocusLook.horizontalInset
+    }
+
     private func tvIcon(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 32, weight: .semibold))
-            .frame(minWidth: 32)
+            .font(.system(size: 42, weight: .semibold))
+            .frame(width: tvTransportContentWidth)
     }
 
     private func tvLabeled(_ symbol: String, _ text: String) -> some View {
@@ -1535,29 +1552,29 @@ struct GestureVideoPlayer: View {
     }
 
     private var tvButtonRowView: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 24) {
             Button { activateTV(.skipStart) } label: { tvIcon("backward.end.fill") }
-                .dsTVControl(minWidth: 88)
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .skipStart)
                 .accessibilityLabel("Skip to start")
 
             Button { activateTV(.back15) } label: { tvIcon("gobackward.15") }
-                .dsTVControl(minWidth: 88)
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .back15)
                 .accessibilityLabel("Rewind 15 seconds")
 
             Button { activateTV(.playPause) } label: { tvIcon(isPlaying ? "pause.fill" : "play.fill") }
-                .dsTVControl(minWidth: 88)
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .playPause)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
             Button { activateTV(.forward15) } label: { tvIcon("goforward.15") }
-                .dsTVControl(minWidth: 88)
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .forward15)
                 .accessibilityLabel("Forward 15 seconds")
 
             Button { activateTV(.skipEnd) } label: { tvIcon("forward.end.fill") }
-                .dsTVControl(minWidth: 88)
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .skipEnd)
                 .accessibilityLabel("Skip to end")
 
@@ -1568,13 +1585,13 @@ struct GestureVideoPlayer: View {
                 .focused($focusedControl, equals: .captions)
                 .accessibilityLabel("Subtitles and Audio")
 
-            Button { activateTV(.speed) } label: { Text(tvSpeedLabel).frame(minWidth: 40) }
-                .dsTVControl(minWidth: 88)
+            Button { activateTV(.speed) } label: { Text(tvSpeedLabel).frame(width: tvTransportContentWidth) }
+                .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .speed)
                 .accessibilityLabel("Playback speed: \(playbackRate == 1.0 ? "normal" : "\(playbackRate, specifier: "%.2g") times")")
 
             if onGoToShow != nil {
-                Button { activateTV(.episodes) } label: { tvLabeled("tv", "Episodes") }
+                Button { activateTV(.episodes) } label: { tvLabeled("list.bullet", "Episodes") }
                     .dsTVControl()
                     .focused($focusedControl, equals: .episodes)
                     .accessibilityLabel("Go to TV show")

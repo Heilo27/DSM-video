@@ -17,3 +17,18 @@ enum SubtitleTrackMatch {
         }
     }
 }
+
+enum TrackNaming {
+    static func name(for option: AVMediaSelectionOption, position: Int) -> String {
+        guard isUntagged(option) else { return option.displayName }
+        return "Track \(position)"
+    }
+
+    private static func isUntagged(_ option: AVMediaSelectionOption) -> Bool {
+        let tag = (option.extendedLanguageTag ?? option.locale?.identifier ?? "").lowercased()
+        guard tag.isEmpty || tag == "und" else { return false }
+        let titles = AVMetadataItem.metadataItems(
+            from: option.commonMetadata, filteredByIdentifier: .commonIdentifierTitle)
+        return titles.isEmpty
+    }
+}

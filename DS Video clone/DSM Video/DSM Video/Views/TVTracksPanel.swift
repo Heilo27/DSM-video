@@ -16,6 +16,7 @@ struct TVTracksPanel: View {
         case subtitle(Int)
         case timing
         case audio(Int)
+        case noAudio
         case chapter(Int)
     }
 
@@ -33,7 +34,7 @@ struct TVTracksPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Subtitles and Audio")
-                .font(.dsTVSectionTitle)
+                .font(.dsTVLargeTitle)
                 .foregroundStyle(Color.dsTextPrimary)
                 .padding(.bottom, 28)
                 .accessibilityAddTraits(.isHeader)
@@ -57,7 +58,7 @@ struct TVTracksPanel: View {
         .padding(.top, 60)
         .padding(.bottom, 60)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.dsSurface.opacity(0.97))
+        .background(Color.dsSurface)
         .task { await load() }
         .accessibilityElement(children: .contain)
     }
@@ -76,10 +77,7 @@ struct TVTracksPanel: View {
 
     @ViewBuilder
     private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.dsTVCaptionEmphasis)
-            .foregroundStyle(Color.dsTextMuted)
-            .textCase(.uppercase)
+        TVSectionHeader(title: title)
             .padding(.top, 20)
             .padding(.leading, DSTVFocusLook.horizontalInset)
             .accessibilityAddTraits(.isHeader)
@@ -107,8 +105,9 @@ struct TVTracksPanel: View {
 
     @ViewBuilder
     private var subtitleSection: some View {
-        if subtitleGroup != nil || !imageSubtitles.isEmpty {
-            sectionHeader("Subtitles")
+        sectionHeader("Subtitles")
+        if subtitleOptions.isEmpty && imageSubtitles.isEmpty {
+            emptyLine("No subtitles for this video")
         }
         if let group = subtitleGroup {
             let noneSelected = currentSelection?.selectedMediaOption(in: group) == nil
@@ -129,15 +128,16 @@ struct TVTracksPanel: View {
             ForEach(forced + full, id: \.offset) { index, option in
                 let isForced = forced.contains { $0.offset == index }
                 let selected = isSelected(option, in: group)
+                let name = TrackNaming.name(for: option, position: index + 1)
                 Button {
                     player.currentItem?.select(option, in: group)
                     currentSelection = player.currentItem?.currentMediaSelection
                 } label: {
-                    trackLabel(option.displayName, detail: isForced ? "Translation" : nil, selected: selected)
+                    trackLabel(name, detail: isForced ? "Translation" : nil, selected: selected)
                 }
                 .dsTVRow()
                 .focused($panelFocus, equals: .subtitle(index))
-                .accessibilityLabel(option.displayName)
+                .accessibilityLabel(name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -212,10 +212,11 @@ struct TVTracksPanel: View {
 
     @ViewBuilder
     private var audioSection: some View {
+        sectionHeader("Audio")
         if let group = audioGroup, !group.options.isEmpty {
-            sectionHeader("Audio")
             ForEach(Array(group.options.enumerated()), id: \.offset) { index, option in
                 let selected = isSelected(option, in: group)
+                let name = TrackNaming.name(for: option, position: index + 1)
                 Button {
                     player.currentItem?.select(option, in: group)
                     currentSelection = player.currentItem?.currentMediaSelection
@@ -223,14 +224,26 @@ struct TVTracksPanel: View {
                         UserDefaults.standard.set(lang, forKey: Self.preferredAudioKey)
                     }
                 } label: {
-                    trackLabel(option.displayName, selected: selected)
+                    trackLabel(name, selected: selected)
                 }
                 .dsTVRow()
                 .focused($panelFocus, equals: .audio(index))
-                .accessibilityLabel(option.displayName)
+                .accessibilityLabel(name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
+        } else {
+            emptyLine("No audio tracks for this video")
+                .focusable()
+                .focused($panelFocus, equals: .noAudio)
         }
+    }
+
+    private func emptyLine(_ text: String) -> some View {
+        Text(text)
+            .font(.dsTVBody)
+            .foregroundStyle(Color.dsTextMuted)
+            .padding(.horizontal, DSTVFocusLook.horizontalInset)
+            .padding(.vertical, 10)
     }
 
     @ViewBuilder
@@ -279,15 +292,14 @@ struct TVTracksPanel: View {
         panelFocus = initialFocus()
     }
 
-    private func initialFocus() -> Row? {
-        if let group = subtitleGroup {
-            guard let selected = currentSelection?.selectedMediaOption(in: group) else {
-                if let audio = currentAudioRow() { return audio }
-                return .subtitleOff
-            }
-            if let index = group.options.firstIndex(of: selected) { return .subtitle(index) }
+    private func initialFocus() -> Row {
+        if let group = subtitleGroup,
+           let selected = currentSelection?.selectedMediaOption(in: group),
+           let index = group.options.firstIndex(of: selected) {
+            return .subtitle(index)
         }
-        return currentAudioRow() ?? .subtitleOff
+        if let audio = currentAudioRow() { return audio }
+        return subtitleGroup != nil ? .subtitleOff : .noAudio
     }
 
     private func currentAudioRow() -> Row? {

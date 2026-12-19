@@ -23,7 +23,7 @@ enum TVSettingsRow: String, CaseIterable, Hashable, Identifiable {
     case .speed: "Playback Speed"
     case .textSize: "Text Size"
     case .textColor: "Text Color"
-    case .background: "Background"
+    case .background: "Subtitle Background"
     case .switchProfile: "Switch Profile"
     case .manageProfiles: "Manage Profiles"
     case .diagnosticLog: "Diagnostic Log"
@@ -203,28 +203,29 @@ struct TVSettingsView: View {
   }
 
   private var leftColumn: some View {
-    VStack(alignment: .leading, spacing: .dsSpaceXXXL) {
-      Text("Settings")
-        .font(.dsTVLargeTitle)
-        .foregroundStyle(Color.dsTextPrimary)
-
+    ZStack(alignment: .topLeading) {
       VStack(alignment: .leading, spacing: .dsSpaceXL) {
         Image(systemName: activeRow.icon)
-          .font(.system(size: 64, weight: .regular))
+          .font(.system(size: 96, weight: .regular))
           .foregroundStyle(Color.dsAccent)
-          .frame(height: 72, alignment: .leading)
+          .frame(height: 108, alignment: .leading)
         Text(activeRow.title)
-          .font(.dsTVTitle)
+          .font(.dsTVLargeTitle)
           .foregroundStyle(Color.dsTextPrimary)
+          .fixedSize(horizontal: false, vertical: true)
         Text(summary(for: activeRow))
-          .font(.dsTVBodyLarge)
+          .font(.dsTVSectionTitle)
           .foregroundStyle(Color.dsTextSecondary)
           .fixedSize(horizontal: false, vertical: true)
         if activeRow.showsSubtitleSample {
           subtitleSample
         }
       }
-      Spacer(minLength: 0)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+
+      Text("Settings")
+        .font(.dsTVLargeTitle)
+        .foregroundStyle(Color.dsTextPrimary)
     }
     .padding(.vertical, 60)
   }
@@ -273,16 +274,15 @@ struct TVSettingsView: View {
           }
         }
         section("Server", rows: [.diagnosticLog]) {
-          infoLine("Connected To", serverStateText)
+          infoLine("Connected to", serverStateText)
           infoLine("Signed in as", appState.username)
         }
         row(.signOut)
           .padding(.top, .dsSpaceXXXL)
       }
       .padding(.horizontal, DSTVFocusLook.horizontalInset)
-      .padding(.vertical, 60)
     }
-    .scrollClipDisabled()
+    .tvEdgeFaded()
     .focusSection()
     .defaultFocus($focusedRow, lastChoice ?? .theme)
     .task {
@@ -304,12 +304,9 @@ struct TVSettingsView: View {
     @ViewBuilder extra: () -> Extra = { EmptyView() }
   ) -> some View {
     VStack(alignment: .leading, spacing: .dsSpaceMD) {
-      Text(title)
-        .font(.dsTVLabel)
-        .foregroundStyle(Color.dsTextSecondary)
+      TVSectionHeader(title: title)
         .padding(.leading, DSTVFocusLook.horizontalInset)
         .padding(.top, .dsSpaceXL)
-        .accessibilityAddTraits(.isHeader)
       extra()
       ForEach(rows) { row($0) }
     }
@@ -353,12 +350,9 @@ struct TVSettingsView: View {
     let current = currentRaw(setting)
     return ScrollView {
       VStack(alignment: .leading, spacing: .dsSpaceMD) {
-        Text(setting.title)
-          .font(.dsTVLabel)
-          .foregroundStyle(Color.dsTextSecondary)
+        TVSectionHeader(title: setting.title)
           .padding(.leading, DSTVFocusLook.horizontalInset)
           .padding(.top, .dsSpaceXL)
-          .accessibilityAddTraits(.isHeader)
         ForEach(setting.options) { option in
           Button {
             apply(option, to: setting)
@@ -381,9 +375,8 @@ struct TVSettingsView: View {
         }
       }
       .padding(.horizontal, DSTVFocusLook.horizontalInset)
-      .padding(.vertical, 60)
     }
-    .scrollClipDisabled()
+    .tvEdgeFaded()
     .focusSection()
     .defaultFocus($focusedOption, current)
     .task { focusedOption = current }
@@ -460,6 +453,28 @@ struct TVSettingsView: View {
   }
 }
 
+private struct TVEdgeFade: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .contentMargins(.vertical, 60, for: .scrollContent)
+      .scrollClipDisabled()
+      .mask {
+        VStack(spacing: 0) {
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+            .frame(height: 60)
+          Rectangle()
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+            .frame(height: 60)
+        }
+        .padding(.horizontal, -60)
+      }
+  }
+}
+
+private extension View {
+  func tvEdgeFaded() -> some View { modifier(TVEdgeFade()) }
+}
+
 private struct TVSettingsRowLabel: View {
   let row: TVSettingsRow
   let value: String?
@@ -489,6 +504,8 @@ private struct TVSettingsRowLabel: View {
         Text(value)
           .font(.dsTVLabel)
           .opacity(0.72)
+      }
+      if value != nil || row == .diagnosticLog {
         Image(systemName: "chevron.right")
           .font(.dsTVCaption)
           .opacity(0.72)
