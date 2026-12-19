@@ -65,9 +65,15 @@ struct ProfileEditorActions: View {
     #endif
   }
 
+  #if os(tvOS)
+  private static let saveMinWidth: CGFloat = 320
+  #else
+  private static let saveMinWidth: CGFloat = 160
+  #endif
+
   private func saveButton(fillsWidth: Bool) -> some View {
     Button(action: onSave) { Text(saveTitle) }
-      .dsPrimaryButton(.card, fillsWidth: fillsWidth, minWidth: 160)
+      .dsPrimaryButton(.card, fillsWidth: fillsWidth, minWidth: Self.saveMinWidth)
       .disabled(!canSave)
       .focused(focus, equals: .save)
       .accessibilityIdentifier(A11y.Profile.Editor.saveButton)

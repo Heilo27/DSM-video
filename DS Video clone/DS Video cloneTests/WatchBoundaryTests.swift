@@ -114,4 +114,23 @@ struct WatchBoundaryTests {
     #expect(PlaybackProgress.showResumePick(progress: [done, done]) == nil)
     #expect(PlaybackProgress.showResumePick(progress: []) == nil)
   }
+
+  @Test func startOverIgnoresTheSavedPosition() {
+    #expect(PlaybackProgress.openingPosition(
+      savedSeconds: 2700, recoveredSeconds: 0, fromBeginning: true, durationSeconds: 5400) == 0)
+  }
+
+  @Test func resumeOpensAtTheSavedPositionUnlessFinished() {
+    #expect(PlaybackProgress.openingPosition(
+      savedSeconds: 2700, recoveredSeconds: 0, fromBeginning: false, durationSeconds: 5400) == 2700)
+    #expect(PlaybackProgress.openingPosition(
+      savedSeconds: 5390, recoveredSeconds: 0, fromBeginning: false, durationSeconds: 5400) == 0)
+  }
+
+  @Test func retryReturnsToWhereTheViewerWasEvenAfterStartOver() {
+    #expect(PlaybackProgress.openingPosition(
+      savedSeconds: 2700, recoveredSeconds: 300, fromBeginning: true, durationSeconds: 5400) == 300)
+    #expect(PlaybackProgress.openingPosition(
+      savedSeconds: 2700, recoveredSeconds: 300, fromBeginning: false, durationSeconds: 5400) == 300)
+  }
 }

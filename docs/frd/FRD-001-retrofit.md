@@ -349,6 +349,11 @@ transfer continues in the background (TASK-947):
 **FR-050 [STATED]** — Playing a title starts video and audio and advances the current time; titles the
 server must transcode still play.
 **FR-051 [STATED]** — Playback resumes at the title's recorded position, with an option to start over.
+Amended 2026-12-19 (iPhone, iPad, Apple TV): Start Over opens at the beginning every time, the first time
+included. If playback fails and recovers, or the user selects Retry, it continues from where the viewer
+was in that session, also after Start Over. It does not go back to the beginning or to an older saved
+position.
+
 **FR-052 [STATED]** — If the NAS drops off the network mid-video, the user gets a clear message and can
 retry — never an endless spinner. Retry resumes at the stall position.
 *Clarified 2026-10-17 (TASK-991):* when the app moves between the home and away addresses

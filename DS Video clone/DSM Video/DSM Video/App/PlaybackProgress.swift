@@ -191,4 +191,11 @@ nonisolated enum PlaybackProgress {
     static func resumable(positionSeconds: Int, durationSeconds: Int) -> Int {
         isFinished(positionSeconds: positionSeconds, durationSeconds: durationSeconds) ? 0 : positionSeconds
     }
+
+    static func openingPosition(savedSeconds: Int, recoveredSeconds: Int, fromBeginning: Bool,
+                                durationSeconds: Int) -> Int {
+        if recoveredSeconds > 0 { return recoveredSeconds }
+        if fromBeginning { return 0 }
+        return resumable(positionSeconds: savedSeconds, durationSeconds: durationSeconds)
+    }
 }

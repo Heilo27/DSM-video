@@ -41,8 +41,18 @@ struct ItemDetailView: View {
   @State private var loadWasRestricted: Bool = false
   @State private var downloadError: String?
 
-  @State private var showPlayer: Bool = false
-  @State private var playFromBeginning: Bool = false
+  struct PlayerLaunch: Identifiable, Equatable {
+    let id = UUID()
+    let fromBeginning: Bool
+  }
+
+  @State private var playerLaunch: PlayerLaunch?
+  private var showPlayer: Bool { playerLaunch != nil }
+
+  private func openPlayer(fromBeginning: Bool) {
+    guard playerLaunch == nil else { return }
+    playerLaunch = PlayerLaunch(fromBeginning: fromBeginning)
+  }
   @State private var savedPositionSeconds: Int = 0
   @State private var isStartingDownload: Bool = false
   @State private var showMetadataFixer: Bool = false
@@ -195,23 +205,22 @@ struct ItemDetailView: View {
       .task(id: itemID) { await load(); loadProgress() }
       .task(id: itemID) { await loadSimilar() }
       .onChange(of: appState.profileContentVersion) { reloadForNewCeiling() }
-      .onChange(of: playIsRestricted) { if playIsRestricted { showPlayer = false } }
+      .onChange(of: playIsRestricted) { if playIsRestricted { playerLaunch = nil } }
       .onAppear {
-        if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { showPlayer = true }
+        if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { openPlayer(fromBeginning: false) }
       }
       .task(id: itemID) {
         guard !autoPlayOnAppear else { return }
         try? await Task.sleep(for: .milliseconds(120))
         focusedAction = .play
       }
-      .fullScreenCover(isPresented: $showPlayer, onDismiss: {
-        playFromBeginning = false
+      .fullScreenCover(item: $playerLaunch, onDismiss: {
         loadProgress()
         if advanceToNextAfterDismiss {
           advanceToNextAfterDismiss = false
           onNextEpisode?()
         }
-      }) {
+      }) { launch in
         PlayerSheet(
           itemID: itemID,
           title: shownTitle,
@@ -219,7 +228,7 @@ struct ItemDetailView: View {
           episodeLine: episodeBadge,
           artworkImages: detail?.images,
           artworkVersion: detail?.changeSeq,
-          forceFromBeginning: playFromBeginning,
+          forceFromBeginning: launch.fromBeginning,
           nextEpisode: nextEpisode,
           onPlayNextEpisode: onNextEpisode != nil ? { advanceToNextAfterDismiss = true } : nil,
           onGoToShow: onGoToShow
@@ -244,18 +253,17 @@ struct ItemDetailView: View {
       }
       .task(id: itemID) { await loadSimilar() }
       .onChange(of: appState.profileContentVersion) { reloadForNewCeiling() }
-      .onChange(of: playIsRestricted) { if playIsRestricted { showPlayer = false } }
+      .onChange(of: playIsRestricted) { if playIsRestricted { playerLaunch = nil } }
       .onAppear {
-        if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { showPlayer = true }
+        if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { openPlayer(fromBeginning: false) }
       }
-      .fullScreenCover(isPresented: $showPlayer, onDismiss: {
-        playFromBeginning = false
+      .fullScreenCover(item: $playerLaunch, onDismiss: {
         loadProgress()
         if advanceToNextAfterDismiss {
           advanceToNextAfterDismiss = false
           onNextEpisode?()
         }
-      }) {
+      }) { launch in
         PlayerSheet(
           itemID: itemID,
           title: shownTitle,
@@ -263,7 +271,7 @@ struct ItemDetailView: View {
           episodeLine: episodeBadge,
           artworkImages: detail?.images,
           artworkVersion: detail?.changeSeq,
-          forceFromBeginning: playFromBeginning,
+          forceFromBeginning: launch.fromBeginning,
           nextEpisode: nextEpisode,
           onPlayNextEpisode: onNextEpisode != nil ? { advanceToNextAfterDismiss = true } : nil,
           onGoToShow: onGoToShow
@@ -539,9 +547,7 @@ struct ItemDetailView: View {
 
   private var tvPlayButton: some View {
     Button {
-      guard !showPlayer else { return }
-      playFromBeginning = false
-      showPlayer = true
+      openPlayer(fromBeginning: false)
     } label: {
       HStack(spacing: .dsSpaceSM) {
         Image(systemName: "play.fill")
@@ -568,9 +574,7 @@ struct ItemDetailView: View {
 
   private var tvStartOverButton: some View {
     Button {
-      guard !showPlayer else { return }
-      playFromBeginning = true
-      showPlayer = true
+      openPlayer(fromBeginning: true)
     } label: {
       Label("Start Over", systemImage: "arrow.counterclockwise")
         .lineLimit(1)
@@ -667,9 +671,7 @@ struct ItemDetailView: View {
             // FR-262: no Play and no Start Over for a title this profile may not start.
             if !playIsRestricted {
             Button {
-              guard !showPlayer else { return }  // TASK-796
-              playFromBeginning = false
-              showPlayer = true
+              openPlayer(fromBeginning: false)
             } label: {
               HStack(spacing: 6) {
                 Image(systemName: "play.fill")
@@ -695,9 +697,7 @@ struct ItemDetailView: View {
 
             if showsStartOver {
               Button {
-                guard !showPlayer else { return }  // TASK-796
-                playFromBeginning = true
-                showPlayer = true
+                openPlayer(fromBeginning: true)
               } label: {
                 Label("Start Over", systemImage: "arrow.counterclockwise")
                   .font(.headline.weight(.semibold))
@@ -1315,6 +1315,12 @@ struct ItemDetailView: View {
   // MARK: - Data
 
   private func loadProgress() {
+    #if DEBUG
+    if appState.isDemoMode, DemoData.uiTestSavedPosition > 0 {
+      savedPositionSeconds = DemoData.uiTestSavedPosition
+      return
+    }
+    #endif
     Task { savedPositionSeconds = await LocalStore.shared.getProgressSeconds(itemId: itemID) }
   }
 
@@ -2144,6 +2150,9 @@ private struct PlayerSheet: View {
     // Blender Foundation, CC BY 3.0) instead of hitting the server.
     if appState.isDemoMode {
       if let demoURL = Bundle.main.url(forResource: "demo_video", withExtension: "mp4") {
+        #if DEBUG
+        resumePosition = forceFromBeginning ? 0 : Double(DemoData.uiTestSavedPosition)
+        #endif
         playbackURL = demoURL
       } else {
         error = "Demo video not found."
@@ -2167,9 +2176,11 @@ private struct PlayerSheet: View {
         downloadedPoster = downloaded.posterFileURL
         // FR-233: progress is the profile's. Saves go to the profile that opened the file.
         offlineProfileID = downloads.activeResumeProfileID
-        resumePosition = forceFromBeginning ? 0 : Double(PlaybackProgress.resumable(
-          positionSeconds: downloads.resumePosition(of: downloaded, profileID: offlineProfileID),
-          durationSeconds: downloaded.durationSeconds))
+        resumePosition = openingPosition(
+          saved: downloads.resumePosition(of: downloaded, profileID: offlineProfileID),
+          duration: downloaded.durationSeconds)
+        resumeOverrideSeconds = 0
+        resumeOverrideDuration = 0
         playbackDuration = Double(downloaded.durationSeconds)
         playbackURL = localURL
         return
@@ -2190,7 +2201,7 @@ private struct PlayerSheet: View {
     // Only the retry / subtitle-restart / reconnect paths know a position before the
     // request; a cold open learns it from the response and is handled by the normal resume
     // path in play(_:resolvedThrough:).
-    let requestedStart = forceFromBeginning ? 0 : Double(resumeOverrideSeconds)
+    let requestedStart = Double(resumeOverrideSeconds)
     do {
       let (info, base) = try await appState.playbackThroughCurrentAddress(
         id: itemID, quality: appState.qualityCap, subtitleOffset: subtitleOffset,
@@ -2262,9 +2273,8 @@ private struct PlayerSheet: View {
     if serverStart > 0 {
       resumePosition = 0
     } else {
-      resumePosition = forceFromBeginning ? 0 : Double(PlaybackProgress.resumable(
-        positionSeconds: max(info.resumePositionSeconds, resumeOverrideSeconds),
-        durationSeconds: info.durationSeconds ?? 0))
+      resumePosition = openingPosition(
+        saved: info.resumePositionSeconds, duration: info.durationSeconds ?? 0)
     }
     resumeOverrideSeconds = 0
     resumeOverrideDuration = 0
@@ -2358,6 +2368,12 @@ private struct PlayerSheet: View {
       resumeOverrideSeconds = position
       resumeOverrideDuration = lastKnownDuration
     }
+  }
+
+  private func openingPosition(saved: Int, duration: Int) -> Double {
+    Double(PlaybackProgress.openingPosition(
+      savedSeconds: saved, recoveredSeconds: resumeOverrideSeconds,
+      fromBeginning: forceFromBeginning, durationSeconds: duration))
   }
 }
 

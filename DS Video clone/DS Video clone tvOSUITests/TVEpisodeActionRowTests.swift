@@ -33,10 +33,9 @@ final class TVEpisodeActionRowTests: XCTestCase {
 
   private func openEpisodeDetail(_ app: XCUIApplication) {
     Thread.sleep(forTimeInterval: 6)
-    XCUIRemote.shared.press(.right)
-    Thread.sleep(forTimeInterval: 0.6)
-    let onEpisode = press(.up, limit: 8, app: app) { $0.label.contains("Northern Route") }
-      || press(.down, limit: 8, app: app) { $0.label.contains("Northern Route") }
+    let onShelf = press(.down, limit: 4, app: app) { $0.label.contains("The Crossing") }
+    XCTAssertTrue(onShelf, "Down from Resume never reached the episode shelf.")
+    let onEpisode = press(.right, limit: 8, app: app) { $0.label.contains("Northern Route") }
     XCTAssertTrue(onEpisode, "The episode row is unreachable from the show page.")
     XCUIRemote.shared.press(.select)
     Thread.sleep(forTimeInterval: 4)

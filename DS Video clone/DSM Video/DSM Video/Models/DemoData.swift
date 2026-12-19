@@ -468,3 +468,11 @@ enum DemoData {
     details[id]
   }
 }
+
+#if DEBUG
+extension DemoData {
+  static var uiTestSavedPosition: Int {
+    UserDefaults.standard.integer(forKey: "UITestSavedPosition")
+  }
+}
+#endif

@@ -816,7 +816,8 @@ private struct TVEpisodeDetailView: View {
           onGoToShow: { dismiss() },
           isLastOfSeason: isLastOfSeason,
           seasonNumber: current.seasonNumber,
-          episodeNumber: current.episodeNumber
+          episodeNumber: current.episodeNumber,
+          showArtworkID: show.posterImageId
         )
         .id(current.id)
         .task(id: currentIndex) {
