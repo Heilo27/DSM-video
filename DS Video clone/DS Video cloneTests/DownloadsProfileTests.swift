@@ -308,6 +308,7 @@ struct DownloadPlayerLaunchTests {
   }
 }
 
+@MainActor
 struct DownloadProgressTrackerTests {
   private let start = Date(timeIntervalSince1970: 1_000_000)
 
@@ -317,8 +318,10 @@ struct DownloadProgressTrackerTests {
 
   @Test func exitSavesTheLatestTickEvenWhenItWasThrottled() {
     var tracker = DownloadProgressTracker()
-    #expect(tracker.record(position: 100, duration: 2520, now: start))
-    #expect(!tracker.record(position: 104, duration: 2520, now: start.addingTimeInterval(4)))
+    let saved1 = tracker.record(position: 100, duration: 2520, now: start)
+    #expect(saved1)
+    let saved2 = tracker.record(position: 104, duration: 2520, now: start.addingTimeInterval(4))
+    #expect(!saved2)
     #expect(tracker.exitSave?.position == 104)
     #expect(tracker.exitSave?.duration == 2520)
   }
@@ -326,8 +329,10 @@ struct DownloadProgressTrackerTests {
   @Test func aSeekOrTenSecondsSavesAtOnce() {
     var tracker = DownloadProgressTracker()
     _ = tracker.record(position: 100, duration: 2520, now: start)
-    #expect(tracker.record(position: 115, duration: 2520, now: start.addingTimeInterval(1)))
-    #expect(tracker.record(position: 116, duration: 2520, now: start.addingTimeInterval(11)))
+    let saved3 = tracker.record(position: 115, duration: 2520, now: start.addingTimeInterval(1))
+    #expect(saved3)
+    let saved4 = tracker.record(position: 116, duration: 2520, now: start.addingTimeInterval(11))
+    #expect(saved4)
   }
 
   @Test func theDownloadsScreenStartsEveryLaunchWithAFreshTracker() throws {
