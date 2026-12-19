@@ -8520,7 +8520,7 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 		err = replaceItemCast(ctx, tx.Tx, itemID, meta.CastMembers)
 	}
 	if err == nil && meta.ShowName != "" {
-		err = storeShowOverview(ctx, tx.Tx, meta.ShowName, meta.Year, meta.ShowOverview)
+		err = storeShowOverview(ctx, tx.Tx, meta.ShowName, meta.Year, meta.ShowTMDbID, meta.ShowOverview)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -9124,7 +9124,7 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := storeShowOverview(ctx, tx.Tx, details.Name, yr, details.Overview); err != nil {
+	if err := storeShowOverview(ctx, tx.Tx, details.Name, yr, details.ID, details.Overview); err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", fmt.Errorf("tmdb-fix: store show overview for %s: %w", showID, err))
 		return
 	}

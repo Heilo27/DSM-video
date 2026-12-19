@@ -157,7 +157,7 @@ func TestEnrichmentKeepsTheShowTextApartFromTheEpisodeText(t *testing.T) {
 func TestFixShowInfoReplacesTheOverview(t *testing.T) {
 	f := breakingBadTMDb(t, showText)
 	s := newOverviewServer(t, f, "")
-	if err := storeShowOverview(context.Background(), s.db, "Breaking Bad", 2008, "Old text."); err != nil {
+	if err := storeShowOverview(context.Background(), s.db, "Breaking Bad", 2008, 1, "Old text."); err != nil {
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()

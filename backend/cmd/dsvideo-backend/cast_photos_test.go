@@ -504,6 +504,8 @@ func TestCastBackfillStartsFillsAndAsksOncePerLookup(t *testing.T) {
 		switch p {
 		case "/movie/603":
 			return 200, castMovieJSON(603, twoCast)
+		case "/search/tv":
+			return 200, `{"results":[{"id":1396,"name":"S","original_name":"S"}]}`
 		case "/tv/1396":
 			return 200, castTVJSON(1396, twoCast)
 		}
@@ -511,8 +513,8 @@ func TestCastBackfillStartsFillsAndAsksOncePerLookup(t *testing.T) {
 	})
 	s := castTestServer(t, f)
 	insertItem(t, s, itemFixture{id: "m1", typ: "movie", title: "Matrix", tmdbID: 603, enriched: true})
-	insertItem(t, s, itemFixture{id: "e1", typ: "episode", title: "E1", tmdbID: 1396, showName: "S", enriched: true})
-	insertItem(t, s, itemFixture{id: "e2", typ: "episode", title: "E2", tmdbID: 1396, showName: "S", enriched: true})
+	insertItem(t, s, itemFixture{id: "e1", typ: "episode", title: "E1", tmdbID: 62085, showName: "S", enriched: true})
+	insertItem(t, s, itemFixture{id: "e2", typ: "episode", title: "E2", tmdbID: 62086, showName: "S", enriched: true})
 	var seqBefore int64
 	_ = s.db.QueryRow(`SELECT COALESCE(SUM(change_seq),0) FROM items`).Scan(&seqBefore)
 
@@ -531,8 +533,8 @@ func TestCastBackfillStartsFillsAndAsksOncePerLookup(t *testing.T) {
 			t.Errorf("%s cast = %+v, want %+v", id, got, want)
 		}
 	}
-	if got := f.paths(); len(got) != 2 {
-		t.Errorf("TMDb paths = %v, want one request per distinct title (2), not per episode", got)
+	if got := f.paths(); len(got) != 3 {
+		t.Errorf("TMDb paths = %v, want one movie detail, one show search and one show detail", got)
 	}
 	var seqAfter int64
 	_ = s.db.QueryRow(`SELECT COALESCE(SUM(change_seq),0) FROM items`).Scan(&seqAfter)
@@ -652,5 +654,95 @@ func TestExistingRefreshScopesStillWork(t *testing.T) {
 	}
 	if rec := adminRefresh(s, "?scope=all", true); rec.Code != http.StatusOK {
 		t.Errorf("scope=all = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+const wrongCast = `{"id":91,"name":"Stranger","character":"Z","order":0}`
+
+func episodeIDIsAnotherShowTMDb(t *testing.T) *fakeTMDb {
+	return newFakeTMDb(t, func(p string, q url.Values) (int, string) {
+		switch p {
+		case "/search/tv":
+			return 200, `{"results":[{"id":1396,"name":"S","original_name":"S"}]}`
+		case "/tv/1396":
+			return 200, castTVJSON(1396, twoCast)
+		case "/tv/62085":
+			return 200, castTVJSON(62085, wrongCast)
+		}
+		return 404, `{}`
+	})
+}
+
+func TestCastBackfillNeverReadsAnEpisodeIDAsAShowID(t *testing.T) {
+	f := episodeIDIsAnotherShowTMDb(t)
+	s := castTestServer(t, f)
+	insertItem(t, s, itemFixture{id: "e1", typ: "episode", title: "E1", year: 2008, tmdbID: 62085, showName: "S", enriched: true})
+	if rec := adminRefresh(s, "?scope=cast", true); rec.Code != http.StatusAccepted {
+		t.Fatalf("= %d %s", rec.Code, rec.Body.String())
+	}
+	waitIdle(t, s)
+	if got := castRows(t, s, "e1"); len(got) != 2 || got[0].Name != "Ann" {
+		t.Errorf("cast = %+v, want the show's own cast", got)
+	}
+	for _, p := range f.paths() {
+		if p == "/tv/62085" {
+			t.Errorf("the episode id was requested as a show")
+		}
+	}
+}
+
+func TestCastBackfillRepairsACastFromAnotherShowAndLeavesRightOnesAlone(t *testing.T) {
+	f := episodeIDIsAnotherShowTMDb(t)
+	s := castTestServer(t, f)
+	for _, id := range []string{"bad", "good"} {
+		insertItem(t, s, itemFixture{id: id, typ: "episode", title: id, year: 2008, tmdbID: 62085, showName: "S", enriched: true})
+		setCastNames(t, s, id, "Ann,Bob")
+	}
+	storeCast(t, s, "bad", []metadata.CastMember{{ID: 91, Name: "Stranger", Character: "Z"}})
+	storeCast(t, s, "good", []metadata.CastMember{{ID: 12, Name: "Bob", Character: "kept"}})
+
+	rec := adminRefresh(s, "?scope=cast", true)
+	if body := decodeBody(t, rec); body["items"] != float64(1) {
+		t.Fatalf("= %d %s, want only the wrong one queued", rec.Code, rec.Body.String())
+	}
+	waitIdle(t, s)
+	if got := castRows(t, s, "bad"); len(got) != 2 || got[0].Name != "Ann" {
+		t.Errorf("repaired cast = %+v, want Ann and Bob", got)
+	}
+	if got := castRows(t, s, "good"); len(got) != 1 || got[0].Character != "kept" {
+		t.Errorf("a right cast was rewritten: %+v", got)
+	}
+	if rec := adminRefresh(s, "?scope=cast", true); rec.Code != http.StatusOK {
+		t.Errorf("second run = %d %s, want nothing to do", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCastBackfillUsesTheStoredShowMatchWithoutASearch(t *testing.T) {
+	f := episodeIDIsAnotherShowTMDb(t)
+	s := castTestServer(t, f)
+	insertItem(t, s, itemFixture{id: "e1", typ: "episode", title: "E1", year: 2008, tmdbID: 62085, showName: "S", enriched: true})
+	if err := storeShowOverview(context.Background(), s.db, "S", 2008, 1396, ""); err != nil {
+		t.Fatal(err)
+	}
+	adminRefresh(s, "?scope=cast", true)
+	waitIdle(t, s)
+	if got := f.paths(); len(got) != 1 || got[0] != "/tv/1396" {
+		t.Errorf("requests = %v, want the stored show only", got)
+	}
+}
+
+func TestCastBackfillAsksOnceAboutAShowWithNoCast(t *testing.T) {
+	f := newFakeTMDb(t, func(p string, q url.Values) (int, string) {
+		if p == "/search/tv" {
+			return 200, `{"results":[{"id":1396,"name":"S","original_name":"S"}]}`
+		}
+		return 200, castTVJSON(1396, "")
+	})
+	s := castTestServer(t, f)
+	insertItem(t, s, itemFixture{id: "e1", typ: "episode", title: "E1", tmdbID: 62085, showName: "S", enriched: true})
+	adminRefresh(s, "?scope=cast", true)
+	waitIdle(t, s)
+	if rec := adminRefresh(s, "?scope=cast", true); rec.Code != http.StatusOK {
+		t.Errorf("second run = %d %s, want nothing to do", rec.Code, rec.Body.String())
 	}
 }

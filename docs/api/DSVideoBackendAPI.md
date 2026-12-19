@@ -516,8 +516,9 @@ Admin only. `scope=broken` (default) and `scope=all` clear the metadata fetched 
 scan re-queries TMDb; any other value is `400 invalid_scope`.
 
 `scope=cast` (FR-150) fills in cast photos and characters for titles scanned before they existed. It
-reads each title's stored TMDb id (it never re-matches by title), asks TMDb once per distinct show or
-movie, writes only the cast, and runs in the background at a gentle pace.
+reads a movie by its stored TMDb id and a show by the show's own TMDb id (found by exact name and first year
+when it is not stored yet), never changes a match, replaces an episode cast that shares no name with the known
+cast, asks TMDb once per distinct show or movie, writes only the cast, and runs in the background at a gentle pace.
 
 | Status | Body | Meaning |
 |--------|------|---------|

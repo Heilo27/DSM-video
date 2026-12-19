@@ -18,6 +18,7 @@ func createShowOverviewTable(db *sql.DB) error {
 CREATE TABLE IF NOT EXISTS show_overviews (
   show_name  TEXT NOT NULL,
   year       INTEGER NOT NULL DEFAULT 0,
+  tmdb_id    INTEGER NOT NULL DEFAULT 0,
   overview   TEXT NOT NULL DEFAULT '',
   checked_at TEXT NOT NULL,
   PRIMARY KEY (show_name, year)
@@ -28,13 +29,14 @@ CREATE TABLE IF NOT EXISTS show_overviews (
 	return nil
 }
 
-func storeShowOverview(ctx context.Context, db execer, showName string, year int, overview string) error {
+func storeShowOverview(ctx context.Context, db execer, showName string, year, tmdbID int, overview string) error {
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO show_overviews(show_name, year, overview, checked_at) VALUES (?,?,?,?)
+		INSERT INTO show_overviews(show_name, year, tmdb_id, overview, checked_at) VALUES (?,?,?,?,?)
 		ON CONFLICT(show_name, year) DO UPDATE SET
+			tmdb_id = CASE WHEN excluded.tmdb_id > 0 THEN excluded.tmdb_id ELSE tmdb_id END,
 			overview = CASE WHEN excluded.overview <> '' THEN excluded.overview ELSE overview END,
 			checked_at = excluded.checked_at`,
-		showName, year, strings.TrimSpace(overview), time.Now().UTC().Format(time.RFC3339))
+		showName, year, tmdbID, strings.TrimSpace(overview), time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("store overview of %q: %w", showName, err)
 	}
@@ -95,7 +97,7 @@ func (s *Server) nextOverviewUnit(ctx context.Context, skipped map[string]bool) 
 }
 
 func (s *Server) processOverviewUnit(ctx context.Context, client *metadata.TMDbClient, u ratingUnit) error {
-	overview, err := lookupShowOverview(ctx, client, u.showName, u.showYear)
+	id, overview, err := lookupShowOverview(ctx, client, u.showName, u.showYear)
 	if err != nil {
 		var apiErr *metadata.APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
@@ -103,17 +105,37 @@ func (s *Server) processOverviewUnit(ctx context.Context, client *metadata.TMDbC
 		}
 		log.Printf("show backfill: %s not found on TMDb, recording no overview", u.key)
 	}
-	return storeShowOverview(ctx, s.db, u.showName, int(u.showYear.Int64), overview)
+	return storeShowOverview(ctx, s.db, u.showName, int(u.showYear.Int64), id, overview)
 }
 
-func lookupShowOverview(ctx context.Context, client *metadata.TMDbClient, name string, year sql.NullInt64) (string, error) {
+func lookupShowOverview(ctx context.Context, client *metadata.TMDbClient, name string, year sql.NullInt64) (int, string, error) {
 	id, err := findShowTMDbID(ctx, client, name, year)
 	if err != nil || id == 0 {
-		return "", err
+		return 0, "", err
 	}
 	details, err := client.GetTVDetails(ctx, id)
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
-	return details.Overview, nil
+	return id, details.Overview, nil
+}
+
+func (s *Server) resolveShowTMDbID(ctx context.Context, client *metadata.TMDbClient, name string, year int) (int, error) {
+	var id int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT tmdb_id FROM show_overviews WHERE show_name = ? AND year = ?`, name, year).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("stored TMDb id of %q: %w", name, err)
+	}
+	if id > 0 {
+		return id, nil
+	}
+	id, err = findShowTMDbID(ctx, client, name, sql.NullInt64{Int64: int64(year), Valid: year > 0})
+	if err != nil {
+		return 0, err
+	}
+	if id == 0 {
+		return 0, fmt.Errorf("no TMDb show matches %q (%d)", name, year)
+	}
+	return id, nil
 }

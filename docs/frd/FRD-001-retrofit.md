@@ -758,8 +758,11 @@ that supplies the rest of the title's details, so a re-scan or a metadata fix re
 adding to it. Cast from a title that is removed from the library is removed with it.
 *Existing libraries:* titles scanned before this change have names only. An administrator can ask the server
 to fill in the photos and characters for them (`POST /admin/metadata/refresh?scope=cast`). That run reads
-each title's own TMDb record, never searches by title again, so a title whose match was fixed by hand keeps
-its match. It asks TMDb once per show or movie, not once per episode, goes slowly so it never competes with
+each film's own TMDb record and each show's own TMDb record, and never changes a match, so a title whose match
+was fixed by hand keeps it. A show with no saved TMDb record is found by its exact name and first year; when nothing
+matches, its cast stays as it was. (Corrected 2026-12-19: an episode's record was read as if it were the
+show's, which could save another show's cast. The run now also replaces a cast that shares no name with the
+title's known cast.) It asks TMDb once per show or movie, not once per episode, goes slowly so it never competes with
 playback or a scan, can be run again at any time, and changes nothing but the cast. A title for which TMDb
 lists no usable cast is checked once and then left alone, so repeat runs do not keep asking about it; a
 lookup that fails is retried on the next run. Until a title is filled in, its detail page shows the names it
