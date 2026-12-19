@@ -74,6 +74,15 @@ enum DemoData {
     ],
   ]
 
+  static let tvShowSummaries: [String: String] = [
+    "ds-1": "A lone astronomer picks up a signal that should not exist. As the transmissions grow clearer, she has to decide who to tell.",
+    "ds-2": "A cartographer at a remote survey post finds a hidden community on land her superiors say is empty. Every map she draws pulls her further from the people who sent her.",
+  ]
+
+  static func showSummary(for showId: String) -> String? {
+    tvShowSummaries[showId]
+  }
+
   static func seasons(for showId: String) -> [TVSeason] {
     tvSeasons[showId] ?? []
   }

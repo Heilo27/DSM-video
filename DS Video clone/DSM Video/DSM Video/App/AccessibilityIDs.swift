@@ -74,6 +74,8 @@ enum A11y {
   enum ShowPage {
     static let resumeButton = "showPage.resume"
     static let fixInfoButton = "showPage.fixInfo"
+    static let moreButton = "showPage.more"
+    static let synopsis = "showPage.synopsis"
     static func seasonTab(_ index: Int) -> String { "showPage.season.\(index)" }
     static func episodeCard(_ index: Int) -> String { "showPage.episode.\(index)" }
   }
@@ -86,6 +88,7 @@ enum A11y {
     static let downloadButton = "detail.download"
     static let nextEpisodeButton = "detail.nextEpisode"
     static let downloadError = "detail.downloadError"
+    static let retryButton = "detail.retry"
     static let title = "detail.title"
   }
 

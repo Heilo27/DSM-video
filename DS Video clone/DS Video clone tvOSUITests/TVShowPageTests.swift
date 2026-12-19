@@ -5,6 +5,7 @@ final class TVShowPageTests: XCTestCase {
   private let resumeID = "showPage.resume"
   private let seasonOneTabID = "showPage.season.0"
   private let seasonTwoTabID = "showPage.season.1"
+  private let moreID = "showPage.more"
 
   override func setUpWithError() throws {
     try super.setUpWithError()
@@ -37,6 +38,21 @@ final class TVShowPageTests: XCTestCase {
     return focusedIdentifier(app) == id
   }
 
+  private func waitForFocusInside(_ id: String, in app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
+    let target = element(app, id)
+    let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true"))
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if target.exists, focused.count > 0 {
+        let frame = target.frame
+        let focusedFrame = focused.element(boundBy: 0).frame
+        if frame.contains(focusedFrame) && focusedFrame.width > 0 { return true }
+      }
+      Thread.sleep(forTimeInterval: 0.3)
+    }
+    return false
+  }
+
   private func resumeEpisodeCardID(_ resume: XCUIElement) -> String? {
     let label = resume.label
     guard let range = label.range(of: #"E(\d+)"#, options: .regularExpression),
@@ -58,7 +74,30 @@ final class TVShowPageTests: XCTestCase {
     )
   }
 
-  func testAnotherSeasonCanBeSelectedWithTheRemote() {
+  func testSynopsisIsOnThePage() {
+    let app = launchShowPage()
+    let synopsis = element(app, "showPage.synopsis")
+    XCTAssertTrue(synopsis.waitForExistence(timeout: 30), "The show's synopsis is not on the page")
+    XCTAssertFalse(synopsis.label.isEmpty, "The synopsis element has no text")
+  }
+
+  func testMoreControlIsReachableAndOffersFixShowInfo() {
+    let app = launchShowPage()
+    XCTAssertTrue(element(app, resumeID).waitForExistence(timeout: 30), "Resume button never appeared")
+    XCTAssertTrue(waitForFocus(resumeID, in: app))
+
+    XCUIRemote.shared.press(.right)
+    XCTAssertTrue(waitForFocusInside(moreID, in: app), "Right from Resume should reach More; focused=\(focusedIdentifier(app))")
+    XCUIRemote.shared.press(.select)
+
+    let fixInfo = app.buttons["Fix Show Info"]
+    XCTAssertTrue(
+      fixInfo.waitForExistence(timeout: 10) || element(app, "showPage.fixInfo").exists,
+      "Fix Show Info is not offered behind More"
+    )
+  }
+
+  func testUpFromTheShelfLandsOnTheSelectedSeasonTab() {
     let app = launchShowPage()
     XCTAssertTrue(element(app, resumeID).waitForExistence(timeout: 30), "Resume button never appeared")
     XCTAssertTrue(waitForFocus(resumeID, in: app))
@@ -66,17 +105,12 @@ final class TVShowPageTests: XCTestCase {
     XCUIRemote.shared.press(.down)
     Thread.sleep(forTimeInterval: 0.8)
     XCUIRemote.shared.press(.up)
-    var landedOnTabs = false
-    let landing = Date().addingTimeInterval(10)
-    while Date() < landing, !landedOnTabs {
-      landedOnTabs = [seasonOneTabID, seasonTwoTabID].contains(focusedIdentifier(app))
-      if !landedOnTabs { Thread.sleep(forTimeInterval: 0.3) }
-    }
-    XCTAssertTrue(landedOnTabs, "Up from the episode shelf should land on the season tabs; focused=\(focusedIdentifier(app))")
+    XCTAssertTrue(
+      waitForFocus(seasonOneTabID, in: app),
+      "Up from the shelf with season 1 selected should land on its tab; focused=\(focusedIdentifier(app))"
+    )
 
-    if focusedIdentifier(app) == seasonOneTabID {
-      XCUIRemote.shared.press(.right)
-    }
+    XCUIRemote.shared.press(.right)
     XCTAssertTrue(waitForFocus(seasonTwoTabID, in: app), "Season 2 tab should be reachable; focused=\(focusedIdentifier(app))")
     XCUIRemote.shared.press(.select)
 
@@ -88,5 +122,13 @@ final class TVShowPageTests: XCTestCase {
     }
     XCTAssertTrue(fourth.exists, "Season 2's fourth episode never appeared")
     XCTAssertFalse(fifth.exists, "Season 2 has four episodes, but a fifth card is still showing")
+
+    XCUIRemote.shared.press(.down)
+    Thread.sleep(forTimeInterval: 0.8)
+    XCUIRemote.shared.press(.up)
+    XCTAssertTrue(
+      waitForFocus(seasonTwoTabID, in: app),
+      "Up from the shelf with season 2 selected should land on its tab, not a neighbor; focused=\(focusedIdentifier(app))"
+    )
   }
 }

@@ -36,6 +36,9 @@ struct ItemDetailView: View {
   /// A load asked for while one was running (the ceiling moved mid-load): run again afterwards.
   @State private var reloadRequested: Bool = false
   @State private var error: String?
+  #if DEBUG
+  @State private var forcedLoadFailureServed = false
+  #endif
   /// The detail request was refused as above the active profile's age ceiling (FR-262). Set from
   /// the error the server gave, cleared by every new load.
   @State private var loadWasRestricted: Bool = false
@@ -209,10 +212,14 @@ struct ItemDetailView: View {
       .onAppear {
         if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { openPlayer(fromBeginning: false) }
       }
-      .task(id: itemID) {
+      .task(id: "\(itemID)|\(tvLoadFailed)") {
         guard !autoPlayOnAppear else { return }
         try? await Task.sleep(for: .milliseconds(120))
-        focusedAction = .play
+        if tvLoadFailed {
+          await focusRetry()
+        } else {
+          focusedAction = .play
+        }
       }
       .fullScreenCover(item: $playerLaunch, onDismiss: {
         loadProgress()
@@ -337,78 +344,40 @@ struct ItemDetailView: View {
 
   private func tvHero(_ geo: GeometryProxy) -> some View {
     ZStack(alignment: .bottomLeading) {
-      Color.black
-      tvBackdrop
-        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-        .clipped()
-      tvScrim
+      TVArtworkBackdrop(art: tvBackdropArt)
+        .frame(width: geo.size.width, height: geo.size.height)
       tvContentPanel
     }
     .frame(width: geo.size.width, height: geo.size.height)
   }
 
-  private var tvScrim: some View {
-    ZStack {
-      LinearGradient(
-        stops: [
-          .init(color: .black.opacity(0.85), location: 0),
-          .init(color: .black.opacity(0.35), location: 0.6),
-          .init(color: .clear, location: 1)
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-      )
-      LinearGradient(
-        stops: [
-          .init(color: .clear, location: 0.2),
-          .init(color: .black.opacity(0.92), location: 0.85)
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-    }
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
-  }
-
-  @ViewBuilder
-  private var tvBackdrop: some View {
+  private var tvBackdropArt: TVBackdropArt {
     if let backdropId = detail?.images?.backdropImageID {
-      tvArtwork(id: backdropId, version: detail?.changeSeq)
-    } else if appState.isDemoMode, let asset = DemoData.posterAssetNames[itemID] {
-      Image(asset)
-        .resizable()
-        .scaledToFill()
-    } else if let showArtworkID {
-      tvArtwork(id: showArtworkID, version: nil)
-    } else {
-      LinearGradient(
-        colors: [Color.dsSurfaceRaised, Color.dsBackground],
-        startPoint: .top,
-        endPoint: .bottom
-      )
+      return .backdrop(.remote(appState.api.imageURL(id: backdropId, width: 1200, version: detail?.changeSeq, kind: .backdrop)))
     }
-  }
-
-  private func tvArtwork(id: String, version: Int?) -> some View {
-    AuthenticatedImage(
-      url: appState.api.imageURL(id: id, width: 1200, version: version, kind: .backdrop),
-      token: appState.sessionToken,
-      usesTunnelCookie: appState.api.usesTunnelCookie
-    )
-    .scaledToFill()
+    if appState.isDemoMode, let asset = DemoData.posterAssetNames[itemID] {
+      return .poster(.asset(asset))
+    }
+    if let showArtworkID {
+      return .poster(.remote(appState.api.imageURL(id: showArtworkID, width: 1000, version: nil)))
+    }
+    if let posterId = detail?.images?.poster?.id {
+      return .poster(.remote(appState.api.imageURL(id: posterId, width: 1000, version: detail?.changeSeq)))
+    }
+    return .missing
   }
 
   private var tvContentPanel: some View {
     VStack(alignment: .leading, spacing: .dsSpaceLG) {
       tvTitleLine
-      if detail != nil {
-        metadataPills
+      tvMetadataLine
+      if tvLoadFailed {
+        tvLoadErrorPanel
       }
       if let summary = detail?.summary, !summary.isEmpty {
         Text(summary)
-          .font(.dsTVBody)
-          .foregroundStyle(.white.opacity(0.88))
+          .font(.dsTVBodyLarge)
+          .foregroundStyle(.white.opacity(0.85))
           .lineLimit(3)
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: 1200, alignment: .leading)
@@ -431,7 +400,7 @@ struct ItemDetailView: View {
     if let badge = episodeBadge {
       HStack(alignment: .firstTextBaseline, spacing: .dsSpaceMD) {
         Text(badge)
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.white.opacity(0.65))
           .fixedSize()
         Text(shownTitle)
           .foregroundStyle(.white)
@@ -448,8 +417,71 @@ struct ItemDetailView: View {
     }
   }
 
+  @ViewBuilder
+  private var tvMetadataLine: some View {
+    if let line = tvMetadataText {
+      Text(line)
+        .font(.dsTVLabel)
+        .foregroundStyle(.white.opacity(0.78))
+        .lineLimit(1)
+        .accessibilityLabel(metadataAccessibilityLabel ?? line)
+    }
+  }
+
+  private var tvMetadataText: String? {
+    guard let d = detail else { return nil }
+    var parts: [String] = []
+    if let year = d.year { parts.append(String(year)) }
+    if let seconds = d.durationSeconds, seconds > 0 { parts.append(formatDuration(seconds)) }
+    if let contentRating = d.contentRating, !contentRating.isEmpty { parts.append(contentRating) }
+    if let starRating = d.rating, starRating > 0 { parts.append("\u{2605} " + String(format: "%.1f", starRating)) }
+    if !d.qualityBadges.isEmpty { parts.append(d.qualityBadges.joined(separator: " ")) }
+    let genres = d.genres ?? []
+    if !genres.isEmpty { parts.append(genres.prefix(3).joined(separator: ", ")) }
+    return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
+  }
+
+  private func focusRetry() async {
+    for _ in 0..<10 {
+      focusedAction = .retry
+      try? await Task.sleep(for: .milliseconds(100))
+      if focusedAction == .retry || !tvLoadFailed { return }
+    }
+  }
+
+  private var tvLoadFailed: Bool {
+    detail == nil && (error != nil || tvRetrying)
+  }
+
+  private var tvLoadErrorPanel: some View {
+    VStack(alignment: .leading, spacing: .dsSpaceLG) {
+      Label(error ?? "Retrying\u{2026}", systemImage: "exclamationmark.triangle")
+        .font(.dsTVBodyLarge)
+        .foregroundStyle(.white.opacity(0.85))
+        .lineLimit(3)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 1200, alignment: .leading)
+      Button {
+        guard !tvRetrying else { return }
+        tvRetrying = true
+        Task {
+          await load()
+          tvRetrying = false
+        }
+      } label: {
+        Label("Retry", systemImage: "arrow.clockwise")
+          .lineLimit(1)
+      }
+      .dsPrimaryButton(minWidth: 220)
+      .focusEffectDisabled()
+      .focused($focusedAction, equals: .retry)
+      .accessibilityIdentifier(A11y.Detail.retryButton)
+      .accessibilityLabel("Retry loading \(shownTitle)")
+    }
+  }
+
   private var tvActionRow: some View {
-    HStack(spacing: .dsSpaceMD) {
+    HStack(spacing: .dsSpaceXXL) {
       tvPlayButton
       if showsStartOver {
         tvStartOverButton
@@ -534,6 +566,7 @@ struct ItemDetailView: View {
 
   #if os(tvOS)
   @FocusState private var focusedAction: ActionButton?
+  @State private var tvRetrying = false
   enum ActionButton: Hashable { case play, fromBeginning, watchlist, watched, nextEpisode, retry }
 
   private var tvIsWatched: Bool {
@@ -960,6 +993,20 @@ struct ItemDetailView: View {
 
   // MARK: - Metadata Pills
 
+  private var metadataAccessibilityLabel: String? {
+    let genres = detail?.genres ?? []
+    let label = [
+      detail?.year.map { String($0) },
+      detail?.durationSeconds.flatMap { $0 > 0 ? formatDuration($0) : nil },
+      detail?.contentRating.flatMap { $0.isEmpty ? nil : $0 },
+      detail?.rating.flatMap { $0 > 0 ? "Rating \(String(format: "%.1f", $0)) out of 10" : nil },
+      { let b = detail?.qualityBadges ?? []; return b.isEmpty ? nil : b.joined(separator: ", ") }(),
+      genres.isEmpty ? nil : genres.joined(separator: ", ")
+    ].compactMap { $0 }.joined(separator: ", ")
+    return label.isEmpty ? nil : label
+  }
+
+  #if !os(tvOS)
   @ViewBuilder
   private var metadataPills: some View {
     let year = detail?.year
@@ -969,15 +1016,6 @@ struct ItemDetailView: View {
     let durationSeconds = detail?.durationSeconds
 
     if year != nil || contentRating != nil || starRating != nil || !genres.isEmpty || durationSeconds != nil {
-      let metaLabel: String = [
-        year.map { String($0) },
-        durationSeconds.flatMap { $0 > 0 ? formatDuration($0) : nil },
-        contentRating.flatMap { $0.isEmpty ? nil : $0 },
-        starRating.flatMap { $0 > 0 ? "Rating \(String(format: "%.1f", $0)) out of 10" : nil },
-        { let b = detail?.qualityBadges ?? []; return b.isEmpty ? nil : b.joined(separator: ", ") }(),
-        genres.isEmpty ? nil : genres.joined(separator: ", ")
-      ].compactMap { $0 }.joined(separator: ", ")
-
       pillContainer {
         HStack(spacing: .dsSpaceSM) {
           if let year {
@@ -1021,26 +1059,18 @@ struct ItemDetailView: View {
         .padding(.vertical, .dsSpaceXXS)
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(metaLabel)
+      .accessibilityLabel(metadataAccessibilityLabel ?? "")
     }
   }
 
-  @ViewBuilder
   private func pillContainer<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    #if os(tvOS)
-    content()
-    #else
     ScrollView(.horizontal, showsIndicators: false) { content() }
-    #endif
   }
 
   private func shownGenres(_ genres: [String]) -> [String] {
-    #if os(tvOS)
-    return Array(genres.prefix(3))
-    #else
-    return genres
-    #endif
+    genres
   }
+  #endif
 
   private func formatDuration(_ seconds: Int) -> String {
     let hours = seconds / 3600
@@ -1346,6 +1376,14 @@ struct ItemDetailView: View {
     // a blank header flash when the guard exits early (TASK-425).
     detail = nil
     if appState.isDemoMode {
+      #if DEBUG
+      if UITestLaunch.detailLoadFailsOnce && !forcedLoadFailureServed {
+        forcedLoadFailureServed = true
+        error = "Couldn't reach the server."
+        return
+      }
+      #endif
+      error = nil
       detail = DemoData.detail(for: itemID)
       return
     }
@@ -1605,23 +1643,15 @@ private struct MetadataFixerSheet: View {
 
 // MARK: - Metadata Pill
 
+#if !os(tvOS)
 private enum PillMetrics {
-  #if os(tvOS)
-  static let horizontal: CGFloat = 16
-  static let vertical: CGFloat = 8
-  #else
   static let horizontal: CGFloat = 10
   static let vertical: CGFloat = 5
-  #endif
 }
 
 private extension Font {
   static var itemDetailPill: Font {
-    #if os(tvOS)
-    return .dsTVCaptionEmphasis
-    #else
-    return .caption.weight(.medium)
-    #endif
+    .caption.weight(.medium)
   }
 }
 
@@ -1644,15 +1674,9 @@ private struct MetadataPill: View {
 private struct QualityBadge: View {
   let text: String
 
-  #if os(tvOS)
-  private static var font: Font { .dsTVCaptionEmphasis }
-  private static let horizontalPadding: CGFloat = 16
-  private static let verticalPadding: CGFloat = 8
-  #else
   private static var font: Font { .caption2.weight(.bold) }
   private static let horizontalPadding: CGFloat = 9
   private static let verticalPadding: CGFloat = .dsSpaceXS
-  #endif
 
   var body: some View {
     Text(text)
@@ -1664,6 +1688,7 @@ private struct QualityBadge: View {
       .clipShape(Capsule())
   }
 }
+#endif
 
 // MARK: - Player Sheet
 

@@ -119,16 +119,24 @@ large size, and the live subtitle sample fills that side's width.
 *Derivation:* Ryan, 2026-12-19: the settings view especially "can be cleaned up, and improved"; hill climb round 2,
 fix 6. Extends FR-006, FR-007 and FR-308.
 
-**FR-311 [STATED]** — *One calm detail page on the TV.* On Apple TV an episode or movie opens on a left-aligned
-page with 80 points of side margin and 60 top and bottom: the season and episode number beside the title, the
-details line, a description of at most three lines, then one row of actions, each with an icon and a label,
-in this order: Play (Resume when there is a saved position), Start Over (only when there is a saved position),
+**FR-311 [STATED; AMENDED 2026-12-19, hill climb round 2]** — *One calm detail page on the TV.* On Apple TV an episode or movie opens on a left-aligned
+page with 80 points of side margin and 60 top and bottom: the season and episode number beside the title (the
+"S1 · E4" part in light gray, not red), one plain details line such as "2023 · 50m · TV-14 · Drama, Mystery"
+(no capsules), a description of at most three lines in light text of about 30 points, then one row of actions,
+each with an icon and a label and 24 points between neighbors so a focused button never touches the next, in
+this order: Play (Resume when there is a saved position), Start Over (only when there is a saved position),
 Next Episode (episodes only, never larger than Play), Watchlist, Watched. The row always fits the screen, and a
 long description never pushes it or the cast off screen. Play has focus when the page opens and the remote
 reaches every other action in the row. More Like This stays reachable with Down. The picture behind is the
-episode's still; with no still it is the show's artwork, and with neither a plain gradient. All text is at
-least 25 points in every theme. A profile's age ceiling withholds Play and Start Over as FR-262 says.
-*Derivation:* Ryan, 2026-12-19, hill climb round 1 fix 5. Extends FR-006, FR-018 and FR-151.
+episode's still, sharp and full screen; with no still it is the show's artwork, and with neither a plain
+gradient. When the only artwork is a poster, the page shows it heavily blurred and darkened as the background
+and the same poster sharp at the upper right inside the margins, clear of the text, so the poster's printed
+title never shows behind the page text; the left and bottom of the screen are near black behind all text and
+buttons. If the page cannot load, it says why and offers a Retry button that holds focus; Select reloads the
+page. All text is at least 25 points in every theme. A profile's age ceiling withholds Play and Start Over as
+FR-262 says.
+*Derivation:* Ryan, 2026-12-19, hill climb round 1 fix 5; round 2 fixes 1, 4 and 5 (poster used as background,
+metadata line, load failure with no way out). Extends FR-006, FR-018 and FR-151.
 
 **FR-312 [STATED]** — *tvOS player controls.* The player shows nothing in the center and has no top bar.
 Controls sit at the bottom over a strong scrim: the title (an episode's "S · E" line above it), a thick
@@ -155,20 +163,29 @@ Timing" row, adjusted with left and right, appears only when a subtitle track ex
 current track and focus starts on it.
 *Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 7; round 2, fix 8. Extends FR-061 and FR-312.
 
-**FR-310 [STATED]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
-under a scrim, with no black band. The title, the year and season count, and Resume or Play sit in the lower
-left; the show has no overview in the library data, so none is shown. Resume or Play holds focus when the page
-opens, even when its target resolves late. Below it are season tabs, only when the show has more than one
-season, then one row of large 16:9 episode cards, each with its number, title, length, a progress bar on the art
-for a part-watched episode and a watched badge for a finished one. The page opens on the remembered season, or on
-the Resume season when none is remembered, with the Resume episode in view; a season the viewer chose is never
-replaced when the Resume target arrives. Pressing Down from Resume lands on the Resume episode. A season's
+**FR-310 [STATED; AMENDED 2026-12-19, hill climb round 2]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
+under a scrim, with no black band. A real backdrop is sharp and full screen. When the show has only a poster,
+the page draws it heavily blurred and darkened as the background and shows the same poster sharp, in its own
+shape, at the upper right inside the margins, clear of the text and the episodes, so the poster's printed
+title never shows behind the page text. The left and bottom of the screen are near black behind all text,
+buttons and episodes. The title, the year and season count in a lighter line, the show's synopsis when the
+library has one (at most three lines; nothing and no gap when it has none, and it never runs under the
+poster), and the Resume or Play row sit in the lower left. The row holds Resume or Play and a compact "More"
+control that offers "Fix Show Info". Resume or Play holds focus when the page opens, even when its target
+resolves late. Below it are season tabs, only when the show has more than one season: the selected season has a
+lighter filled look with no red dash, labels are centered, and Up from the episodes lands on the selected
+season's tab. Spacing is 24 points inside a group and 48 between groups. Then one row of large 16:9 episode
+cards, each with its number, title, length (28 points or more, bright), a progress bar on the art for a
+part-watched episode and a watched badge for a finished one. The focused card keeps its art and white outline
+and turns its caption area white with dark text, like a focused button. The page opens on the remembered season,
+or on the Resume season when none is remembered, with the Resume episode in view; a season the viewer chose is
+never replaced when the Resume target arrives. Pressing Down from Resume lands on the Resume episode. A season's
 episodes load when the season is shown, so a season with a hundred episodes stays responsive and still scrolls to
-the Resume episode. Loading, error and empty states each offer a focusable action. "Fix Show Info" is a quiet
-button after the episodes, never the nearest target from Resume, and its screen is full screen. Margins are 80
-points at the sides and 60 at the top and bottom.
-*Derivation:* Ryan, 2026-12-19, hill-climb round 1 design decision for the show page. Supersedes the Apple TV
-layout described under the Resume / Play button; extends FR-006.
+the Resume episode. Loading, error and empty states each offer a focusable action. "Fix Show Info" opens a
+full-screen screen, and the synopsis reloads after a fix or a change of age ceiling. Margins are 80
+points at the sides and 60 at the top and bottom, and the title, synopsis, Resume row, tabs and episodes fit on one screen.
+*Derivation:* Ryan, 2026-12-19, hill-climb round 1 design decision for the show page; round 2 fixes 1 to 3 and
+the show synopsis. Supersedes the Apple TV layout described under the Resume / Play button; extends FR-006.
 
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the

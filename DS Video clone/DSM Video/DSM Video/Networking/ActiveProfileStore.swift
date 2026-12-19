@@ -255,6 +255,10 @@ extension Notification.Name {
 /// initializers (which are not on the main actor) can read the same answer AppState does.
 nonisolated enum UITestLaunch {
   static let resetArgument = "-UITestResetState"
+  static let detailLoadFailsArgument = "-UITestDetailLoadFailsOnce"
+  static var detailLoadFailsOnce: Bool {
+    ProcessInfo.processInfo.arguments.contains(detailLoadFailsArgument)
+  }
   /// True when this launch must start from first-run state (docs/ui-testing.md).
   static var isResetLaunch: Bool {
     ProcessInfo.processInfo.arguments.contains(resetArgument)
