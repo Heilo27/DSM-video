@@ -360,19 +360,6 @@ private struct TVHomeView: View {
         ItemDetailView(itemID: itemID, fallbackTitle: "")
           .environment(appState)
       }
-      // Header actions live IN the content, not in a .toolbar.
-      //
-      // tvOS does not lay out topBarLeading/topBarTrailing items the way iOS does — it
-      // renders them as free-floating pills near the top-left of the window, OUTSIDE the
-      // scroll content and outside the 60pt title-safe inset. Measured on an Apple TV 4K
-      // sim at 1920x1080, the Settings and Search buttons drew at x 46–283, y 60–135,
-      // printing directly on top of the "Just Added" rail header (it read "ust A d" on
-      // screen) and extending 14px into the left overscan band.
-      //
-      // This is the same defect class as the sort controls in ItemsGridView/TVShowsView and
-      // the player's transport row: iOS toolbar API compiled for tvOS, laid out somewhere
-      // the author never saw. A plain focusable HStack inside the scroll content is
-      // positioned by us, respects title-safe, and joins the normal focus order.
       .safeAreaInset(edge: .top, spacing: 0) {
         HStack(spacing: .dsSpaceXXL) {
           // The active profile; selecting it opens the picker (FR-260). Absent for a
@@ -380,12 +367,12 @@ private struct TVHomeView: View {
           ActiveProfileBadge(size: 56)
 
           Button { showSettings = true } label: {
-            Image(systemName: "gear").foregroundStyle(.white)
+            Image(systemName: "gear")
           }
           .accessibilityLabel("Settings")
 
           Button { showSearch = true } label: {
-            Image(systemName: "magnifyingglass").foregroundStyle(.white)
+            Image(systemName: "magnifyingglass")
           }
           .accessibilityLabel("Search")
 
@@ -395,10 +382,8 @@ private struct TVHomeView: View {
             Button { showPairing = true } label: {
               if #available(tvOS 17, *) {
                 Label("Pair iOS Device", systemImage: "iphone.and.arrow.right.inward")
-                  .foregroundStyle(.white)
               } else {
                 Label("Pair iOS Device", systemImage: "iphone.and.arrow.right")
-                  .foregroundStyle(.white)
               }
             }
             .accessibilityLabel("Pair iOS Device")
@@ -881,6 +866,7 @@ private struct TVShowPortraitCard: View {
         }
       }
       .padding(.leading, 10)
+      .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
   }
@@ -1007,6 +993,7 @@ private struct TVLandscapeCard: View {
         }
       }
       .padding(.leading, 10)
+      .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
   }
@@ -1107,6 +1094,7 @@ private struct TVPortraitCard: View {
         }
       }
       .padding(.leading, 10)
+      .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
   }
