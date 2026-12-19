@@ -331,8 +331,10 @@ route's class is listed in `docs/api/ProfilesAPI.md` §"Enforcement by route". T
 - **Unrestricted only.** Metadata fixes (`tmdb-search` and `tmdb-fix` for items and shows), `/admin/*` and
   writing a server-wide setting (such as the TMDb key) are refused on restricted profiles with
   `profile_restricted`. Otherwise a viewer could re-match a hidden
-  title to a child-rated one and unhide the file. These routes stay under the existing server-admin rule as
-  well.
+  title to a child-rated one and unhide the file. `/admin/*` and server-wide settings stay under
+  the existing server-admin rule as well. A metadata fix changes the title for every account, so when the server
+  knows its administrator (the configured one or a recorded owner) only that account can search or fix; other
+  accounts get `admin_required`. A server that knows no administrator allows any unrestricted profile.
 - **Account-scoped replication.** `/sync/items`, `/sync/deleted`, `/sync/status` and `/sync/heartbeat`
   replicate the account's catalog to the device, with `ageLevel` on every item, and are **not** filtered.
   The device filters every read (FR-262). Reason in ADR-001: filtering a delta stream per profile breaks

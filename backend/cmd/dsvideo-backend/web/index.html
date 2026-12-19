@@ -1876,7 +1876,7 @@
             content.querySelector('.loading').outerHTML = `
               <div class="folder-grid">
                 ${folders.map(f => `
-                  <div class="folder-card" onclick="navigateTo('${libraryId === 'lib_movies' ? 'movies' : 'tv'}', {filter:'byFolder', folder:'${escapeHtml(f.name)}'})">
+                  <div class="folder-card" onclick="navigateTo('${libraryId === 'lib_movies' ? 'movies' : 'tv'}', {filter:'byFolder', folder:'${escapeJsString(f.name)}'})">
                     <div class="folder-icon">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
@@ -1893,7 +1893,7 @@
           }
         } catch (error) {
           content.querySelector('.loading').outerHTML = `
-            <div class="empty-state"><h3>Failed to load folders</h3><p>${error.message}</p></div>`;
+            <div class="empty-state"><h3>Failed to load folders</h3><p>${escapeHtml(error.message)}</p></div>`;
         }
         return;
       }
@@ -1933,7 +1933,7 @@
         renderVideoGrid(content);
       } catch (error) {
         content.querySelector('.loading').outerHTML = `
-          <div class="empty-state"><h3>Failed to load videos</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load videos</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2113,7 +2113,7 @@
       } catch (error) {
         content.innerHTML = `
           <div class="section-header"><h2 class="section-title">Home</h2></div>
-          <div class="empty-state"><h3>Failed to load home</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load home</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2187,7 +2187,7 @@
         }
       } catch (error) {
         content.querySelector('.loading').outerHTML = `
-          <div class="empty-state"><h3>Search failed</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Search failed</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2219,13 +2219,13 @@
         : 0;
       // Continue Watching cards resume playback on click instead of opening detail.
       const onClick = opts.resume
-        ? `playVideo('${item.id}', '${escapeAttr(item.title)}')`
+        ? `playVideo('${item.id}', '${escapeJsString(item.title)}')`
         : `navigateTo('detail', {id:'${item.id}'})`;
 
       return `
         <div class="video-card" onclick="${onClick}">
           <div class="card-actions" onclick="event.stopPropagation()">
-            <button class="card-action-btn" onclick="showCardMenu(event, '${item.id}', '${escapeAttr(item.title)}')" title="More actions">
+            <button class="card-action-btn" onclick="showCardMenu(event, '${item.id}', '${escapeJsString(item.title)}')" title="More actions">
               <svg viewBox="0 0 24 24" fill="currentColor">
                 <circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/>
               </svg>
@@ -2272,7 +2272,7 @@
 
     function renderShowCard(show) {
       return `
-        <div class="video-card" onclick="navigateTo('showDetail', {showName:'${escapeAttr(show.title)}', folderName:'${escapeAttr(show.id || show.title)}'})">
+        <div class="video-card" onclick="navigateTo('showDetail', {showName:'${escapeJsString(show.title)}', folderName:'${escapeJsString(show.id || show.title)}'})">
           <div class="video-poster">
             ${show.posterImageId
               ? `<img src="${imageURL(show.posterImageId,'w=342')}" alt="${escapeAttr(show.title)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
@@ -2426,7 +2426,7 @@
         renderVideoGrid(content);
       } catch (error) {
         content.querySelector('.loading').outerHTML = `
-          <div class="empty-state"><h3>Failed to load downloads</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load downloads</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2491,7 +2491,7 @@
         }
       } catch (error) {
         content.querySelector('.loading').outerHTML = `
-          <div class="empty-state"><h3>Failed to load playlists</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load playlists</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2517,7 +2517,7 @@
         `;
         renderVideoGrid(content);
       } catch (error) {
-        content.innerHTML = `<div class="empty-state"><h3>Failed to load playlist</h3><p>${error.message}</p></div>`;
+        content.innerHTML = `<div class="empty-state"><h3>Failed to load playlist</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2698,7 +2698,7 @@
         }
       } catch (error) {
         content.querySelector('.loading').outerHTML = `
-          <div class="empty-state"><h3>Failed to load shows</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load shows</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2756,7 +2756,7 @@
                 ${item.director ? `<div class="detail-credits">Director: <span>${escapeHtml(item.director)}</span></div>` : ''}
                 ${item.cast && item.cast.length ? `<div class="detail-credits">Cast: <span>${item.cast.map(c => escapeHtml(c.name)).join(', ')}</span></div>` : ''}
                 <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-                  <button class="btn btn-primary btn-play" onclick="playVideo('${itemId}', '${escapeAttr(item.title)}')">
+                  <button class="btn btn-primary btn-play" onclick="playVideo('${itemId}', '${escapeJsString(item.title)}')">
                     <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                     Play
                   </button>
@@ -2779,7 +2779,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
             Back
           </div>
-          <div class="empty-state"><h3>Failed to load details</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load details</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2863,7 +2863,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
             Back
           </div>
-          <div class="empty-state"><h3>Failed to load show</h3><p>${error.message}</p></div>`;
+          <div class="empty-state"><h3>Failed to load show</h3><p>${escapeHtml(error.message)}</p></div>`;
       }
     }
 
@@ -2939,7 +2939,7 @@
             const watched = ep.watched;
 
             return `
-              <div class="episode-item" onclick="playEpisode('${ep.id}', '${escapeAttr(title)}')">
+              <div class="episode-item" onclick="playEpisode('${ep.id}', '${escapeJsString(title)}')">
                 <div class="episode-number">${epNum}</div>
                 <div class="episode-info">
                   <div class="episode-title">${escapeHtml(title)}</div>
@@ -3555,7 +3555,14 @@
     }
 
     function escapeAttr(text) {
-      return (text || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      return String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function escapeJsString(text) {
+      return String(text || '').replace(/[^A-Za-z0-9 ]/g, function (c) {
+        return '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0');
+      });
     }
 
     // Keyboard shortcuts

@@ -272,7 +272,7 @@ filtered). **X** = exempt.
 | `GET /items/{id}/similar` | F, R | More Like This (FR-151): the seed above the ceiling is refused; the matches above it are left out |
 | `GET /items/{id}/playback` | R | gate is at session creation (FR-252) |
 | `POST /items/{id}/progress` | P | accepted at any level (FR-231) |
-| `GET /items/{id}/tmdb-search`, `POST /items/{id}/tmdb-fix` | U | plus the existing server-admin rule |
+| `GET /items/{id}/tmdb-search`, `POST /items/{id}/tmdb-fix` | U | administrator only (`admin_required`) when the server knows its administrator |
 | `GET /search` | F | |
 | `GET /just-added` | F | |
 | `GET /suggested` | F, P | built from this profile's history |
@@ -281,7 +281,7 @@ filtered). **X** = exempt.
 | `GET /libraries/summary` | F | counts are visible counts |
 | `GET /shows`, `GET /tv/shows` | F | a show is visible iff its rating is |
 | `GET /shows/{showName}`, `GET /tv/shows/{showId}/seasons`, `GET /tv/shows/{showId}/episodes` | R | |
-| `GET /tv/shows/{showId}/tmdb-search`, `POST /tv/shows/{showId}/tmdb-fix` | U | |
+| `GET /tv/shows/{showId}/tmdb-search`, `POST /tv/shows/{showId}/tmdb-fix` | U | administrator only (`admin_required`) when the server knows its administrator |
 | `GET /progress`, `GET /progress/all` | F, P | |
 | `GET /watchlist` | F, P | entries above the ceiling hidden, not deleted (FR-207) |
 | `GET /watchlist/{itemId}` | P | answers for this profile |

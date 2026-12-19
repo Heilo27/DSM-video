@@ -1179,10 +1179,8 @@ func registerAPIRoutes(r chi.Router, s *Server) {
 		r.Get("/progress/all", s.handleProgressAll)
 		r.Get("/progress", s.handleProgressBatch)
 		r.Post("/items/{id}/progress", s.handleProgress)
-		// FR-250 unrestricted-only: a restricted profile could re-match a hidden title to a
-		// child-rated one and unhide the file. The server-admin rule still applies inside.
-		r.With(s.requireUnrestricted).Get("/items/{id}/tmdb-search", s.handleItemTMDbSearch)
-		r.With(s.requireUnrestricted).Post("/items/{id}/tmdb-fix", s.handleItemTMDbFix)
+		r.With(s.requireUnrestricted, s.requireMetadataAdmin).Get("/items/{id}/tmdb-search", s.handleItemTMDbSearch)
+		r.With(s.requireUnrestricted, s.requireMetadataAdmin).Post("/items/{id}/tmdb-fix", s.handleItemTMDbFix)
 
 		// TV Shows
 		r.Get("/shows", s.handleShowsList)
@@ -1190,8 +1188,8 @@ func registerAPIRoutes(r chi.Router, s *Server) {
 		r.Get("/tv/shows", s.handleTVShowsList)
 		r.Get("/tv/shows/{showId}/seasons", s.handleTVShowSeasons)
 		r.Get("/tv/shows/{showId}/episodes", s.handleTVShowEpisodes)
-		r.With(s.requireUnrestricted).Get("/tv/shows/{showId}/tmdb-search", s.handleTVShowTMDbSearch)
-		r.With(s.requireUnrestricted).Post("/tv/shows/{showId}/tmdb-fix", s.handleTVShowTMDbFix)
+		r.With(s.requireUnrestricted, s.requireMetadataAdmin).Get("/tv/shows/{showId}/tmdb-search", s.handleTVShowTMDbSearch)
+		r.With(s.requireUnrestricted, s.requireMetadataAdmin).Post("/tv/shows/{showId}/tmdb-fix", s.handleTVShowTMDbFix)
 
 		// Settings
 		r.Get("/settings", s.handleGetSettings)
@@ -2190,7 +2188,13 @@ func isTimeout(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
+var dsmLoopbackTLS = &http.Transport{
+	TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+	DisableKeepAlives: true,
+}
+
 func (s *Server) authenticateDSM(ctx context.Context, username, password, otp, did string) (*dsmUserInfo, error) {
+	ctx = context.WithoutCancel(ctx)
 	// Use auth.cgi (not entry.cgi) so the call doesn't loop back through our
 	// nginx location block. DSM 7 still supports auth.cgi for SYNO.API.Auth.
 	dsmURL := "http://localhost:5000/webapi/auth.cgi"
@@ -2261,9 +2265,7 @@ func (s *Server) authenticateDSM(ctx context.Context, username, password, otp, d
 		client = &http.Client{
 			Timeout:       dsmAuthTimeout,
 			CheckRedirect: noRedirect,
-			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // loopback only, see above
-			},
+			Transport:     dsmLoopbackTLS,
 		}
 		resp, err = client.Do(req)
 	}
@@ -2345,10 +2347,10 @@ func (s *Server) authenticateDSM(ctx context.Context, username, password, otp, d
 // WebAPI logout so a credential logged out in either session plane is revoked in BOTH,
 // closing the divergence where a WebAPI logout deleted only the local SID while the
 // embedded REST JWT stayed valid.
-func (s *Server) revokeJWT(raw string) {
+func (s *Server) revokeJWT(raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return
+		return nil
 	}
 	tok, err := jwt.Parse(raw, func(token *jwt.Token) (any, error) {
 		if token.Method != jwt.SigningMethodHS256 {
@@ -2357,16 +2359,16 @@ func (s *Server) revokeJWT(raw string) {
 		return []byte(s.cfg.JWTSecret), nil
 	})
 	if err != nil || !tok.Valid {
-		return
+		return nil
 	}
 	claims, ok := tok.Claims.(jwt.MapClaims)
 	if !ok {
-		return
+		return nil
 	}
 	jti, _ := claims["jti"].(string)
 	exp, _ := claims["exp"].(float64)
 	if jti == "" {
-		return
+		return nil
 	}
 	expUnix := int64(exp)
 	// Fast in-memory revocation (for requests already in-flight)
@@ -2376,15 +2378,19 @@ func (s *Server) revokeJWT(raw string) {
 		`INSERT OR REPLACE INTO revoked_tokens(jti, revoked_at, expires_at) VALUES (?, ?, ?)`,
 		jti, time.Now().Unix(), expUnix,
 	); dbErr != nil {
-		log.Printf("[logout] failed to persist revoked token: %v", dbErr)
+		return fmt.Errorf("persist revoked token: %w", dbErr)
 	}
+	return nil
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	h := r.Header.Get("Authorization")
 	const prefix = "Bearer "
 	if strings.HasPrefix(h, prefix) {
-		s.revokeJWT(strings.TrimPrefix(h, prefix))
+		if err := s.revokeJWT(strings.TrimPrefix(h, prefix)); err != nil {
+			writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -2532,6 +2538,19 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	}
 	writeErr(w, http.StatusForbidden, "admin_required")
 	return false
+}
+
+func (s *Server) adminIsKnown() bool {
+	return strings.TrimSpace(s.cfg.AdminUser) != "" || s.ownerUsername() != ""
+}
+
+func (s *Server) requireMetadataAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.adminIsKnown() && !s.requireAdmin(w, r) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // -------------------------

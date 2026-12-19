@@ -1273,7 +1273,9 @@ func (s *Server) handleWebAPIAuth(w http.ResponseWriter, r *http.Request, method
 			// TASK-806: revoke the JWT embedded in this WebAPI session too, not just the
 			// local SID. Without this the REST plane would keep honoring the same token
 			// after a WebAPI logout — divergent revocation across the two session planes.
-			s.revokeJWT(session.Token)
+			if err := s.revokeJWT(session.Token); err != nil {
+				log.Printf("webapi logout: %v", err)
+			}
 			webAPISessions.Delete(session.SID)
 			deletePersistedSession(s.db, session.SID)
 		}

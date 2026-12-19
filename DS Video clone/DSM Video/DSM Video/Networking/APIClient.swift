@@ -53,14 +53,22 @@ struct APIClient {
 
   func login(username: String, password: String, timeoutInterval: TimeInterval = Timeout.auth) async throws -> LoginResponse {
     let req = LoginRequest(username: username, password: password, otp: nil)
-    return try await request(
-      path: "/api/v1/auth/login",
-      method: "POST",
-      body: req,
-      response: LoginResponse.self,
-      authorized: false,
-      timeoutInterval: timeoutInterval
-    )
+    let send = {
+      try await request(
+        path: "/api/v1/auth/login",
+        method: "POST",
+        body: req,
+        response: LoginResponse.self,
+        authorized: false,
+        timeoutInterval: timeoutInterval
+      )
+    }
+    do {
+      return try await send()
+    } catch APIError.server("dsm_unavailable", _, _) {
+      try await Task.sleep(for: .milliseconds(500))
+      return try await send()
+    }
   }
 
   /// Revokes this token server-side. Best-effort: the local sign-out must not depend on it.

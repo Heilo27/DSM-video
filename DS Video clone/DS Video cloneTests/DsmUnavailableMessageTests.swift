@@ -11,7 +11,32 @@ import Foundation
 @MainActor
 struct DsmUnavailableMessageTests {
   private static let reset = "POST /api/v1/profiles/owner/pin/reset"
+  private static let login = "POST /api/v1/auth/login"
   private static let wrongPassword = "Incorrect DSM password or verification code."
+
+  @Test func signInAsksOnceMoreWhenDsmDidNotAnswerInTime() async {
+    await ProfileStateGate.shared.run {
+      ProfileStubServer.reset([Self.login: .json(503, #"{"error":"dsm_unavailable"}"#)])
+      await withIsolatedAppState(stubHost: ProfileStubServer.host) { state in
+        await #expect(throws: APIError.self) {
+          try await state.api.login(username: "viewer", password: "pw")
+        }
+        #expect(ProfileStubServer.count(Self.login) == 2)
+      }
+    }
+  }
+
+  @Test func signInNeverRepeatsARejectedPassword() async {
+    await ProfileStateGate.shared.run {
+      ProfileStubServer.reset([Self.login: .json(401, #"{"error":"invalid_credentials"}"#)])
+      await withIsolatedAppState(stubHost: ProfileStubServer.host) { state in
+        await #expect(throws: APIError.self) {
+          try await state.api.login(username: "viewer", password: "pw")
+        }
+        #expect(ProfileStubServer.count(Self.login) == 1)
+      }
+    }
+  }
 
   /// OC: AC-1 · the server's 503 dsm_unavailable for an owner PIN reset, through the real
   /// APIClient, reads as DSM being unreachable: never a wrong password, never a session problem.
