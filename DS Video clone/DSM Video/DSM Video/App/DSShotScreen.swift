@@ -78,7 +78,11 @@ enum ShotScreen: String {
     case .episodeDetail:
       NavigationStack { ItemDetailView(itemID: Self.episodeID, fallbackTitle: "") }
     case .settings:
+      #if os(iOS)
       SettingsView()
+      #else
+      EmptyView()
+      #endif
     case .showDetail:
       if let show {
         NavigationStack { TVShowDetailView(show: show, library: DemoData.libraries[1]) }
