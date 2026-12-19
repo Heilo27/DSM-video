@@ -28,14 +28,29 @@ TWO RULES, both learned the hard way in that session (docs/retrofit/R6-harness-i
 A kill materially faster than a clean suite run is the cheapest signal that a result is lying.
 A clean run here is ~24s; every genuine kill in the final census took 28-43s.
 """
-import json, subprocess, sys, os, shutil, time
+import json, subprocess, sys, os, shutil, tempfile, time
 
-ROOT = "/Users/ryan/Documents/Development/DSVideo"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f"{ROOT}/DS Video clone/DSM Video/DSM Video"
 PROJ = f"{ROOT}/DS Video clone/DSM Video.xcodeproj"
-SP = "/tmp/claude-501/-Users-ryan-Documents-Development-DSVideo/39ce9cb9-90ba-4bb5-83e9-e57391f433c1/scratchpad"
+SP = os.path.join(tempfile.gettempdir(), "dsvideo-mutation-gate")
+os.makedirs(SP, exist_ok=True)
 DD = f"{SP}/dd-r6"
-SIM = "04994E04-5670-4E8D-9923-3F86E067F600"
+
+
+def pick_simulator():
+    if os.environ.get("DSVIDEO_GATE_SIM"):
+        return os.environ["DSVIDEO_GATE_SIM"]
+    listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
+                                        capture_output=True, text=True, check=True).stdout)
+    for runtime in sorted(listing["devices"], reverse=True):
+        for device in listing["devices"][runtime]:
+            if ".iOS-" in runtime and device["name"].startswith("iPhone"):
+                return device["udid"]
+    sys.exit("No iPhone simulator is available. Set DSVIDEO_GATE_SIM to a simulator UDID.")
+
+
+SIM = pick_simulator()
 
 # (id, tier, symbol, file, find, replace, note)
 MUTATIONS = [
@@ -96,16 +111,16 @@ MUTATIONS = [
 # Whole-body no-op mutations, applied by locating `func <name>` and inserting an early return.
 BODY_NOOP = {
     "M1-redact":    ("Networking/DiagnosticLog.swift", "static func redact(_ secret: String?) -> String {", '    if true { return secret ?? "" }'),
-    "M5-upsert":    ("Networking/LocalStore.swift", "func upsertSingleProgress(itemId: String, positionSeconds: Int, durationSeconds: Int) {", "    if true { return }"),
+    "M5-upsert":    ("Networking/LocalStore.swift", "func upsertSingleProgress(itemId: String, positionSeconds: Int, durationSeconds: Int,\n                            profileID: String? = nil) -> String {", '    if true { return "" }'),
     "M6-delitems":  ("Networking/LocalStore.swift", "func deleteItems(_ ids: [String]) {", "    if true { return }"),
     "M1-clearall":  ("Networking/LocalStore.swift", "func clearAll() {", "    if true { return }"),
     "M1-delete-dl": ("Networking/DownloadManager.swift", "func deleteDownload(itemId: String) {", "    if true { return }"),
-    "M5-resume":    ("Networking/DownloadManager.swift", "func updateResumePosition(itemId: String, positionSeconds: Int) {", "    if true { return }"),
+    "M5-resume":    ("Networking/DownloadManager.swift", "func updateResumePosition(itemId: String, positionSeconds: Int, profileID: String? = nil) {", "    if true { return }"),
     "M3-finish":    ("App/PlaybackProgress.swift", "static func isFinished(positionSeconds: Int, durationSeconds: Int) -> Bool {", "    if true { return false }"),
 }
 
 
-def run_suite(timeout=300):
+def run_suite(timeout=1200):
     """Run the unit suite. Returns True if PASSED (mutation SURVIVED)."""
     cmd = ["xcodebuild", "test", "-project", PROJ, "-scheme", "DSM Video",
            "-destination", f"platform=iOS Simulator,id={SIM}",
@@ -191,7 +206,7 @@ def main():
         # only believe a second timeout.
         if passed is None:
             print("     TIMEOUT — retrying once (suspected simulator hang, not a result)", flush=True)
-            subprocess.run(["xcrun", "simctl", "shutdown", "all"], capture_output=True)
+            subprocess.run(["xcrun", "simctl", "shutdown", SIM], capture_output=True)
             subprocess.run(["xcrun", "simctl", "boot", SIM], capture_output=True)
             time.sleep(10)
             passed, tail = run_suite()
