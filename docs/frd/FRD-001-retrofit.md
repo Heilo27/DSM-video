@@ -90,7 +90,7 @@ user it failed.
 and activatable with the remote, and no content may be clipped by the display's safe area.
 *Derivation:* tvOS release notes — player buttons "previously could not be selected at all"; "Long
 descriptions no longer push the cast and Next Episode button off screen"; "Content sits properly inside
-the safe area."
+the safe area." Amended 2026-12-19: the tvOS player (FR-312) and its panel (FR-313) follow the same rule.
 
 **FR-007 [STATED]** — *Accessibility floor.* Setup and diagnostics surfaces carry descriptive assistive
 labels; text scales at larger accessibility sizes without controls becoming unreachable; the launch
@@ -123,6 +123,24 @@ reaches every other action in the row. More Like This stays reachable with Down.
 episode's still; with no still it is the show's artwork, and with neither a plain gradient. All text is at
 least 25 points in every theme. A profile's age ceiling withholds Play and Start Over as FR-262 says.
 *Derivation:* Ryan, 2026-12-19, hill climb round 1 fix 5. Extends FR-006, FR-018 and FR-151.
+
+**FR-312 [STATED]** — *tvOS player controls.* The player shows nothing in the center and has no top bar.
+Controls sit at the bottom over a strong scrim: the title (an episode's "S · E" line above it), a thick
+scrubber with elapsed and remaining time, then one button row: Start Over, Back 15, Play/Pause,
+Forward 15 and Skip to End on the left; Subtitles and Audio, Speed and Episodes on the right. There is no
+close chevron; Back does that. The scrubber is focusable and is the default when the controls appear: left
+and right skip 15 seconds and Select toggles play/pause. Down moves to the button row, where left and right
+only move focus; Up returns. Skip Intro has its own reachable place above the scrubber and focus moves to the
+scrubber when it goes away. The controls hide after 5 seconds, restarted by any press, and never while
+paused, while the panel is open or while VoiceOver runs. Menu closes one layer at a time (FR-066).
+*Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 6 (player screenshots against the Infuse and
+Swiftfin references). Extends FR-006, FR-064 and FR-066.
+
+**FR-313 [STATED]** — *tvOS Subtitles and Audio panel.* The panel is a full-height panel about 700 pt wide on
+the right, over the video, which stays visible. Its title is "Subtitles and Audio"; it has no Done button and
+Back closes it. A "Subtitle Timing" row, adjusted with left and right, appears only when a subtitle track
+exists. A checkmark marks the current track and focus starts on it.
+*Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 7. Extends FR-061 and FR-312.
 
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
@@ -366,14 +384,16 @@ time still show. When autoplay moves to the next episode, the artwork changes wi
 own page, shows the same artwork. The poster saved with the download comes first, so the picture shows
 offline; with no saved poster, the title's poster or backdrop from the catalog is used.
 **FR-059 [STATED]** — Playback Speed lives in Settings, is easy to find, and is easy to set back to
-normal. A user must never be stuck playing fast with no way to change it.
+normal. A user must never be stuck playing fast with no way to change it. On tvOS the player's speed button
+cycles the speed with Select and shows the current speed as its label (FR-312).
 **FR-060 [INFERRED]** — The persisted default playback rate is 1x; after a cold start with no explicit
 change, playback is at normal speed.
 **FR-061 [STATED]** — Subtitle and audio track selection is available in the player; where a language has
 both full and forced subtitle variants they are presented as distinguishable, labelled choices.
 Every audio track the source carries is offered, with no carve-out: a title with a second language
 or a commentary track lists each one in the audio picker, labelled by its title, else its language,
-else "Track N", with the source's default track preselected. A single-audio title plays exactly as
+else "Track N" (the server produces the label; the tvOS panel shows it as is, never "Audio N"), with the
+source's default track preselected. A single-audio title plays exactly as
 before and its picker shows one track. This holds in the iOS and tvOS apps whether they play the
 file directly or the server converts it to HLS. The playback response lists the same tracks in its
 `audioTracks` array, named and defaulted exactly as the HLS master playlist names them (one source,
@@ -436,12 +456,14 @@ the file: when a file is replaced or converted, tracks from the old version are 
 are regenerated. Playing never waits on extraction: a title played before its extraction finishes
 lists the image-based tracks and whatever text tracks are already ready, and the rest appear on
 the next play; the play request itself is never held beyond its existing budget.
-**FR-064 [STATED]** — Every player control — skip to start, back 15, play/pause, forward 15, skip to end —
-is reachable and activatable with the tvOS remote.
+**FR-064 [AMENDED 2026-12-19, FR-312]** — Every player control — skip to start, back 15, play/pause, forward 15,
+skip to end, subtitles and audio, speed, episodes — is reachable and activatable with the tvOS remote; on
+tvOS the close chevron is gone and Menu does its job.
 **FR-065 [INFERRED]** — Back 15 / Forward 15 move the position by approximately 15 seconds and clamp
 safely at both ends of the runtime.
-**FR-066 [STATED]** — On tvOS, Menu closes the controls overlay when it is visible and exits playback
-when it is not; Menu is never trapped.
+**FR-066 [AMENDED 2026-12-19, FR-312, FR-313]** — On tvOS, Menu closes one layer at a time: the Subtitles and
+Audio panel when it is open, then the controls overlay when it is visible, then it exits playback; Menu is
+never trapped.
 *Clarified 2026-10-18 (TASK-1047):* while the playback-failed screen is up, the player behind it is
 inert. Play/Pause, skip, seek, the lock-screen and Control Center transport commands and the VoiceOver
 transport actions do nothing; Select and the d-pad stay on Retry and Dismiss; and Menu is Dismiss, with
