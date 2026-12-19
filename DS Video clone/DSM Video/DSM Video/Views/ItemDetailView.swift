@@ -216,6 +216,7 @@ struct ItemDetailView: View {
           itemID: itemID,
           title: shownTitle,
           itemYear: detail?.year,
+          episodeLine: episodeBadge,
           artworkImages: detail?.images,
           artworkVersion: detail?.changeSeq,
           forceFromBeginning: playFromBeginning,
@@ -259,6 +260,7 @@ struct ItemDetailView: View {
           itemID: itemID,
           title: shownTitle,
           itemYear: detail?.year,
+          episodeLine: episodeBadge,
           artworkImages: detail?.images,
           artworkVersion: detail?.changeSeq,
           forceFromBeginning: playFromBeginning,
@@ -1671,6 +1673,7 @@ private struct PlayerSheet: View {
   let itemID: String
   let title: String
   var itemYear: Int? = nil
+  var episodeLine: String? = nil
   /// Lock-screen / Control Center artwork (FR-058): the title's images, resolved through
   /// APIClient.nowPlayingArtworkURL, the one artwork rule.
   var artworkImages: ItemDetail.Images? = nil
@@ -1769,6 +1772,7 @@ private struct PlayerSheet: View {
           itemID: itemID,
           itemTitle: title,
           itemYear: itemYear,
+          episodeLine: episodeLine,
           artworkURL: appState.api.nowPlayingArtworkURL(
             images: artworkImages, version: artworkVersion, downloadedPoster: downloadedPoster),
           trickplayBaseURL: isOffline ? nil : appState.api.trickplayBaseURL(itemID: itemID),
