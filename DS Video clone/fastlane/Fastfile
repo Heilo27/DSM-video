@@ -644,7 +644,8 @@ end
 # fields: they write them through the ASC API, re-read them from ASC, and abort BEFORE
 # the submit if either differs from the files in metadata/<platform>/<locale>/.
 # ──────────────────────────────────────────────────────
-STORE_TEXT_FILES = { "whatsNew" => "release_notes.txt", "promotionalText" => "promotional_text.txt" }.freeze
+STORE_TEXT_FILES = { "whatsNew" => "release_notes.txt", "promotionalText" => "promotional_text.txt",
+  "supportUrl" => "support_url.txt" }.freeze
 
 def metadata_dir_for(plat)
   plat == "TV_OS" ? "tvos" : "ios"
@@ -708,7 +709,7 @@ def verify_store_text(plat)
       problems << "#{locale}: no localization in ASC"
       next
     end
-    { "whatsNew" => loc.whats_new, "promotionalText" => loc.promotional_text }.each do |attr, actual|
+    { "whatsNew" => loc.whats_new, "promotionalText" => loc.promotional_text, "supportUrl" => loc.support_url }.each do |attr, actual|
       if actual.to_s.strip.empty?
         problems << "#{locale}: #{attr} is EMPTY in ASC"
       elsif actual.to_s.strip != text[attr]
