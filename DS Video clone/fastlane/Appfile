@@ -6,7 +6,6 @@
 # (A previous Appfile said HeiloProjects.DSReel.tvOS, which is not a bundle ID
 # that exists in DSM Video.xcodeproj.)
 app_identifier("HeiloProjects.DSReel")
-apple_id("removed@example.invalid")
 
 # NOTE: team_id must be the 10-character Apple Developer Team ID (e.g. "A1B2C3D4E5"),
 # not the team NAME. It is intentionally omitted here — auth goes through the

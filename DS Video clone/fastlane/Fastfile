@@ -13,7 +13,7 @@ default_platform(:ios)
 # moment a release ships — run `fastlane asc_state` before choosing a number
 # rather than trusting what is written here.
 # ──────────────────────────────────────────────────────
-VERSION = "1.3.10"
+VERSION = "1.4.0"
 
 # iOS bundle ID
 IOS_BUNDLE_ID  = "HeiloProjects.DSReel"
@@ -56,6 +56,21 @@ def api_key
     issuer_id:     config["issuerId"],
     key_filepath:  key_path
   )
+end
+
+REVIEW_CONTACT_PATH = File.expand_path("~/.appstoreconnect/dsvideo-review-contact.json")
+
+def review_information(platform_dir)
+  unless File.exist?(REVIEW_CONTACT_PATH)
+    UI.user_error!("Missing #{REVIEW_CONTACT_PATH}. It holds first_name, last_name, phone_number and " \
+                   "email_address for App Review. It is not in git because this repository is public.")
+  end
+  contact = JSON.parse(File.read(REVIEW_CONTACT_PATH))
+  fields = %w[first_name last_name phone_number email_address]
+  missing = fields.select { |f| contact[f].to_s.strip.empty? }
+  UI.user_error!("#{REVIEW_CONTACT_PATH} has no #{missing.join(', ')}.") unless missing.empty?
+  fields.to_h { |f| [f.to_sym, contact[f].strip] }
+        .merge(notes: File.read("metadata/#{platform_dir}/en-US/review_information/notes.txt").strip)
 end
 
 # Guard against submitting from a beta/mismatched Xcode. Beta Xcode builds to a
@@ -270,13 +285,7 @@ platform :ios do
       skip_screenshots:    true,
       force:               true,
       run_precheck_before_submit: false,
-      app_review_information: {
-        first_name:    File.read("metadata/ios/en-US/review_information/first_name.txt").strip,
-        last_name:     File.read("metadata/ios/en-US/review_information/last_name.txt").strip,
-        phone_number:  File.read("metadata/ios/en-US/review_information/phone_number.txt").strip,
-        email_address: File.read("metadata/ios/en-US/review_information/email_address.txt").strip,
-        notes:         File.read("metadata/ios/en-US/review_information/notes.txt").strip
-      }
+      app_review_information: review_information("ios")
     )
   end
 
@@ -529,13 +538,7 @@ platform :ios do
       skip_screenshots:    true,
       force:               true,
       run_precheck_before_submit: false,
-      app_review_information: {
-        first_name:    File.read("metadata/tvos/en-US/review_information/first_name.txt").strip,
-        last_name:     File.read("metadata/tvos/en-US/review_information/last_name.txt").strip,
-        phone_number:  File.read("metadata/tvos/en-US/review_information/phone_number.txt").strip,
-        email_address: File.read("metadata/tvos/en-US/review_information/email_address.txt").strip,
-        notes:         File.read("metadata/tvos/en-US/review_information/notes.txt").strip
-      }
+      app_review_information: review_information("tvos")
     )
   end
 
