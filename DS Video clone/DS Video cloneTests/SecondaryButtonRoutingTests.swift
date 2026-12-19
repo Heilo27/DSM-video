@@ -90,7 +90,7 @@ struct SecondaryButtonRoutingTests {
     for _ in 0..<3 { url.deleteLastPathComponent() }
     url.appendPathComponent("scripts/check-tvos-focus.sh")
     let script = try String(contentsOf: url, encoding: .utf8)
-    #expect(script.contains("'dsSecondaryButton' in chain"),
+    #expect(script.contains("any(k in chain for k in ('dsPrimaryButton', 'dsSecondaryButton',"),
             "an unbound dsSecondaryButton must fail check_focus the way an unbound dsPrimaryButton does")
   }
 }
