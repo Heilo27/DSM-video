@@ -16,6 +16,7 @@ struct ItemDetailView: View {
   var isLastOfSeason: Bool = false
   var seasonNumber: Int? = nil
   var episodeNumber: Int? = nil
+  var showArtworkID: String? = nil
 
   @State private var detail: ItemDetail?
 
@@ -198,19 +199,6 @@ struct ItemDetailView: View {
       .onAppear {
         if autoPlayLatch.shouldOpen(eligible: autoPlayOnAppear) { showPlayer = true }
       }
-      // Put focus on Play EXPLICITLY, rather than trusting prefersDefaultFocus.
-      //
-      // prefersDefaultFocus(in:) is advisory and only applies when tvOS resolves INITIAL
-      // focus for a scope. This screen is pushed into a NavigationStack, so focus is
-      // resolved as the push settles and the engine falls back to picking by geometry —
-      // which handed it to Next Episode, a control for LEAVING the episode you just opened.
-      // Widening the focusScope was not enough on its own; measured on device, Next Episode
-      // still won at 688x130 against Play's 320x84.
-      //
-      // The binding is authoritative where the modifier is a hint, so set it directly.
-      // Deferred to the next runloop turn: assigning during the push is swallowed by the
-      // engine's own resolution, and `autoPlay` skips it entirely because the player is
-      // about to cover this screen anyway.
       .task(id: itemID) {
         guard !autoPlayOnAppear else { return }
         try? await Task.sleep(for: .milliseconds(120))
@@ -321,14 +309,11 @@ struct ItemDetailView: View {
     #endif
   }
 
-  // MARK: - tvOS layout: full-screen ZStack, content anchored to bottom
+  // MARK: - tvOS layout: full-screen backdrop, left-aligned content over a scrim
 
   #if os(tvOS)
   private var tvBody: some View {
     GeometryReader { geo in
-      // The hero is exactly one screen tall; More Like This (FR-151) sits below it and the
-      // remote scrolls down to it by focus. When the shelf is hidden the stack is one screen
-      // tall, so there is nothing to scroll and the page looks as it did before the shelf.
       ScrollView(showsIndicators: false) {
         VStack(spacing: 0) {
           tvHero(geo)
@@ -341,36 +326,128 @@ struct ItemDetailView: View {
   }
 
   private func tvHero(_ geo: GeometryProxy) -> some View {
-    ZStack(alignment: .bottom) {
-      // Image fills the full geometry frame. Black is deliberate: it sits behind the
-      // backdrop artwork like a letterbox, not as a themed ground.
+    ZStack(alignment: .bottomLeading) {
       Color.black
-      backdropImage
-        .scaledToFill()
+      tvBackdrop
         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         .clipped()
-
-      // Panel anchored to bottom — capped so hero image always dominates the top
-      contentPanel
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: theme.radiusLg, style: .continuous))
-        // Fade the very top edge of the panel into the hero image
-        .mask(
-          LinearGradient(
-            stops: [
-              .init(color: .clear, location: 0),
-              .init(color: .black, location: 0.03)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-        )
-        .frame(width: geo.size.width, alignment: .bottom)
-        .frame(maxHeight: geo.size.height * 0.52, alignment: .bottom)
-        .clipped()
-        .padding(.bottom, .dsSpaceXL)
+      tvScrim
+      tvContentPanel
     }
     .frame(width: geo.size.width, height: geo.size.height)
+  }
+
+  private var tvScrim: some View {
+    ZStack {
+      LinearGradient(
+        stops: [
+          .init(color: .black.opacity(0.85), location: 0),
+          .init(color: .black.opacity(0.35), location: 0.6),
+          .init(color: .clear, location: 1)
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+      )
+      LinearGradient(
+        stops: [
+          .init(color: .clear, location: 0.2),
+          .init(color: .black.opacity(0.92), location: 0.85)
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  @ViewBuilder
+  private var tvBackdrop: some View {
+    if let backdropId = detail?.images?.backdropImageID {
+      tvArtwork(id: backdropId, version: detail?.changeSeq)
+    } else if appState.isDemoMode, let asset = DemoData.posterAssetNames[itemID] {
+      Image(asset)
+        .resizable()
+        .scaledToFill()
+    } else if let showArtworkID {
+      tvArtwork(id: showArtworkID, version: nil)
+    } else {
+      LinearGradient(
+        colors: [Color.dsSurfaceRaised, Color.dsBackground],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+    }
+  }
+
+  private func tvArtwork(id: String, version: Int?) -> some View {
+    AuthenticatedImage(
+      url: appState.api.imageURL(id: id, width: 1200, version: version, kind: .backdrop),
+      token: appState.sessionToken,
+      usesTunnelCookie: appState.api.usesTunnelCookie
+    )
+    .scaledToFill()
+  }
+
+  private var tvContentPanel: some View {
+    VStack(alignment: .leading, spacing: .dsSpaceLG) {
+      tvTitleLine
+      if detail != nil {
+        metadataPills
+      }
+      if let summary = detail?.summary, !summary.isEmpty {
+        Text(summary)
+          .font(.dsTVBody)
+          .foregroundStyle(.white.opacity(0.88))
+          .lineLimit(3)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: 1200, alignment: .leading)
+      }
+      tvActionRow
+        .padding(.top, .dsSpaceSM)
+      if let cast = detail?.castList, !cast.isEmpty {
+        castSection(cast: cast)
+          .padding(.top, .dsSpaceLG)
+      }
+    }
+    .focusScope(actionNamespace)
+    .padding(.horizontal, .dsSpaceColossal)
+    .padding(.vertical, .dsSpaceTitleSafe)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder
+  private var tvTitleLine: some View {
+    if let badge = episodeBadge {
+      HStack(alignment: .firstTextBaseline, spacing: .dsSpaceMD) {
+        Text(badge)
+          .foregroundStyle(Color.dsAccent)
+          .fixedSize()
+        Text(shownTitle)
+          .foregroundStyle(.white)
+          .lineLimit(2)
+      }
+      .font(.dsTVLargeTitle)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(badge), \(shownTitle)")
+    } else {
+      Text(shownTitle)
+        .font(.dsTVLargeTitle)
+        .foregroundStyle(.white)
+        .lineLimit(2)
+    }
+  }
+
+  private var tvActionRow: some View {
+    HStack(spacing: .dsSpaceMD) {
+      tvPlayButton
+      if showsStartOver {
+        tvStartOverButton
+      }
+      tvNextEpisodeControl
+      tvWatchlistButton
+      tvWatchedButton
+    }
   }
   #endif
 
@@ -427,89 +504,107 @@ struct ItemDetailView: View {
   }
   #endif
 
-  // MARK: - Content Panel (metadata + actions)
+  // MARK: - Episode strings shared by both platforms
+
+  private var episodeBadge: String? {
+    if let s = seasonNumber, let e = episodeNumber { return "S\(s) · E\(e)" }
+    if let s = seasonNumber { return "Season \(s)" }
+    if let e = episodeNumber { return "Episode \(e)" }
+    return nil
+  }
+
+  private static func nextEpisodeAccessibilityLabel(_ next: ItemSummary) -> String {
+    "Next Episode\(next.episodeNumber.map { ", Episode \($0)" } ?? ""): \(next.title)"
+  }
+
+  private static let nextEpisodeAccessibilityHint = "Opens episode detail"
+  private static let endOfSeasonAccessibilityLabel = "End of season — no more episodes in this season"
 
   // MARK: - Action Buttons
 
   #if os(tvOS)
   @FocusState private var focusedAction: ActionButton?
-  // `nextEpisode` is a member because the Next Episode button is rendered on tvOS and must
-  // therefore be focusable: `.buttonStyle(.plain)` removes the system focus ring, so a button
-  // that is not bound here is visible and permanently unreachable by the Siri Remote. That
-  // exact omission has now shipped five times in this project — if you add a tvOS button to
-  // this view, add its case here too, and scripts/check-tvos-focus.sh will hold you to it.
   enum ActionButton: Hashable { case play, fromBeginning, watchlist, watched, nextEpisode, retry }
+
+  private var tvIsWatched: Bool {
+    let dur = detail?.durationSeconds ?? 0
+    return dur > 0 && PlaybackProgress.isFinished(positionSeconds: savedPositionSeconds, durationSeconds: dur)
+  }
+
+  private var tvPlayTitle: String {
+    showsStartOver && !tvIsWatched ? "Resume" : "Play"
+  }
 
   private var tvPlayButton: some View {
     Button {
-      // TASK-796: guard so a Play/Start Over double-tap can't flip playFromBeginning
-      // after the player is already presenting.
       guard !showPlayer else { return }
       playFromBeginning = false
       showPlayer = true
     } label: {
-      HStack(spacing: 6) {
+      HStack(spacing: .dsSpaceSM) {
         Image(systemName: "play.fill")
-        Text("Play")
+        Text(tvPlayTitle)
         if isDownloaded {
           Image(systemName: "arrow.down.circle.fill")
-            .font(.subheadline)
             .accessibilityHidden(true)
         }
       }
-        // A fixed 260x54 with no scale factor clipped the label at accessibility sizes,
-        // on the screen's PRIMARY action. minimumScaleFactor alone was not enough: at XXL
-        // the label still needs more than 0.7 of a fixed 260pt, so it kept clipping to a
-        // glyph fragment (TASK-897 #1). The width is now a MINIMUM (dsPrimaryButton's
-        // minWidth) — the button grows to fit its label instead of shrinking the label to
-        // fit the button — and the height grows with it so the text is never clipped.
-        .minimumScaleFactor(0.7)
-        .lineLimit(1)
+      .lineLimit(1)
     }
-    .dsPrimaryButton(minWidth: 260)
+    .dsPrimaryButton(minWidth: 220)
     .focusEffectDisabled()
     .focused($focusedAction, equals: .play)
     .prefersDefaultFocus(in: actionNamespace)
     .disabled(playUnavailableOffline || playIsRestricted)
-    // FR-262: withheld, not removed. The button stays in the layout and keeps its focus binding
-    // (an unbound tvOS button is unreachable), like Start Over's no-saved-position state.
     .opacity(playIsRestricted ? 0 : 1)
     .allowsHitTesting(!playIsRestricted)
     .accessibilityHidden(playIsRestricted)
-    // A11y.Detail.playButton existed in the registry and was applied to nothing, so the
-    // primary action could not be addressed by identifier — which is exactly what a test
-    // for "Play holds default focus" needs.
     .accessibilityIdentifier(A11y.Detail.playButton)
-    .accessibilityLabel("Play \(shownTitle)")
+    .accessibilityLabel("\(tvPlayTitle) \(shownTitle)")
     .accessibilityHint(playUnavailableOffline ? Self.playUnavailableOfflineHint : "")
   }
 
   private var tvStartOverButton: some View {
-    let focused = focusedAction == .fromBeginning
-    return Button {
-      guard !showPlayer else { return }  // TASK-796
+    Button {
+      guard !showPlayer else { return }
       playFromBeginning = true
       showPlayer = true
     } label: {
       Label("Start Over", systemImage: "arrow.counterclockwise")
-        .font(.headline.weight(.semibold))
-        .foregroundStyle(.white)
-        .minimumScaleFactor(0.7)
         .lineLimit(1)
-        .frame(width: 260, height: 54)
-        .background(focused ? Color.dsSurfaceRaised : Color.dsSurfaceHigh)
-        .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-        .scaleEffect(focused ? 1.04 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: focused)
     }
-    .dsPlainButton()
+    .dsTVControl()
     .focusEffectDisabled()
     .focused($focusedAction, equals: .fromBeginning)
+    .accessibilityIdentifier(A11y.Detail.fromBeginningButton)
     .accessibilityLabel("Start \(shownTitle) from the beginning")
   }
 
+  @ViewBuilder
+  private var tvNextEpisodeControl: some View {
+    if let next = nextEpisode, let action = onNextEpisode {
+      Button {
+        action()
+      } label: {
+        Label("Next Episode", systemImage: "forward.end.fill")
+          .lineLimit(1)
+      }
+      .dsTVControl()
+      .focusEffectDisabled()
+      .focused($focusedAction, equals: .nextEpisode)
+      .accessibilityIdentifier(A11y.Detail.nextEpisodeButton)
+      .accessibilityLabel(Self.nextEpisodeAccessibilityLabel(next))
+      .accessibilityHint(Self.nextEpisodeAccessibilityHint)
+    } else if isLastOfSeason {
+      Label("End of Season", systemImage: "flag.checkered")
+        .font(.dsTVCaptionEmphasis)
+        .foregroundStyle(.white.opacity(0.7))
+        .lineLimit(1)
+        .accessibilityLabel(Self.endOfSeasonAccessibilityLabel)
+    }
+  }
+
   private var tvWatchlistButton: some View {
-    let focused = focusedAction == .watchlist
     let inList = isInWatchlist
     return Button {
       guard let d = detail else { return }
@@ -520,30 +615,20 @@ struct ItemDetailView: View {
       )
       Task { await appState.toggleWatchlist(item: summary) }
     } label: {
-      Image(systemName: inList ? "bookmark.fill" : "bookmark")
-        .font(.system(size: 22, weight: .semibold))
-        .foregroundStyle(inList ? Color.dsAccent : .white)
-        .frame(width: 54, height: 54)
-        .background(focused ? Color.dsSurfaceRaised : Color.dsSurfaceHigh)
-        .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-        .scaleEffect(focused ? 1.04 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: focused)
+      Label(inList ? "In Watchlist" : "Watchlist", systemImage: inList ? "bookmark.fill" : "bookmark")
+        .lineLimit(1)
     }
-    .dsPlainButton()
+    .dsTVControl()
     .focusEffectDisabled()
     .focused($focusedAction, equals: .watchlist)
     .disabled(detail == nil)
+    .accessibilityIdentifier(A11y.Detail.watchlistButton)
     .accessibilityLabel(inList ? "Remove from Watchlist" : "Add to Watchlist")
   }
 
-  /// Mark watched / unwatched. tvOS has no toolbar, so this sits in the action row beside
-  /// Watchlist. Watched state is derived from position, so this writes position == duration
-  /// (watched) or 0 (unwatched) — see AppState.setWatched.
   private var tvWatchedButton: some View {
-    let focused = focusedAction == .watched
     let dur = detail?.durationSeconds ?? 0
-    let isWatched = dur > 0 && PlaybackProgress.isFinished(
-      positionSeconds: savedPositionSeconds, durationSeconds: dur)
+    let isWatched = tvIsWatched
     return Button {
       guard dur > 0 else { return }
       Task {
@@ -551,23 +636,20 @@ struct ItemDetailView: View {
         savedPositionSeconds = isWatched ? 0 : dur
       }
     } label: {
-      Image(systemName: isWatched ? "checkmark.circle.fill" : "checkmark.circle")
-        .font(.system(size: 22, weight: .semibold))
-        .foregroundStyle(isWatched ? Color.dsAccent : .white)
-        .frame(width: 54, height: 54)
-        .background(focused ? Color.dsSurfaceRaised : Color.dsSurfaceHigh)
-        .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-        .scaleEffect(focused ? 1.04 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: focused)
+      Label(isWatched ? "Watched" : "Mark Watched",
+            systemImage: isWatched ? "checkmark.circle.fill" : "checkmark.circle")
+        .lineLimit(1)
     }
-    .dsPlainButton()
+    .dsTVControl()
     .focusEffectDisabled()
     .focused($focusedAction, equals: .watched)
     .disabled(dur <= 0)
+    .accessibilityIdentifier(A11y.Detail.markWatchedButton)
     .accessibilityLabel(isWatched ? "Mark as unwatched" : "Mark as watched")
   }
   #endif
 
+  #if !os(tvOS)
   @ViewBuilder
   private var contentPanel: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -576,46 +658,6 @@ struct ItemDetailView: View {
             metadataPills
           }
 
-          #if os(tvOS)
-          // tvOS: episode badge + title on left, action buttons on right — one row
-          HStack(alignment: .center, spacing: .dsSpaceLG) {
-            // Episode badge + title (expands to fill available space)
-            if seasonNumber != nil || episodeNumber != nil {
-              let badge: String = {
-                if let s = seasonNumber, let e = episodeNumber { return "S\(s) · E\(e)" }
-                if let s = seasonNumber { return "Season \(s)" }
-                if let e = episodeNumber { return "Episode \(e)" }
-                return ""
-              }()
-              (Text(badge).foregroundStyle(Color.dsAccent)
-                + Text("  \(shownTitle)").foregroundStyle(.white))
-                .font(.title3.weight(.bold))
-                .lineLimit(1)
-                .accessibilityLabel("\(badge), \(shownTitle)")
-            } else {
-              Text(shownTitle)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            }
-
-            Spacer(minLength: 12)
-
-            // Action buttons — fixed width, right-aligned
-            // Start Over is always in the layout (opacity 0 when no saved position)
-            // so the Play button never shifts when progress loads asynchronously.
-            HStack(spacing: .dsSpaceMD) {
-              tvPlayButton
-              tvStartOverButton
-                .opacity(showsStartOver ? 1 : 0)
-                .disabled(!showsStartOver)
-                .allowsHitTesting(showsStartOver)
-                .accessibilityHidden(!showsStartOver)
-              tvWatchlistButton
-              tvWatchedButton
-            }
-          }
-          #else
           // iOS: action buttons row. Play + Start Over FLEX to share the available
           // width (was fixed 200pt each, which overflowed the panel); the icon
           // buttons stay fixed-size.
@@ -670,10 +712,8 @@ struct ItemDetailView: View {
             downloadIconButton
             watchlistIconButton
           }
-          #endif
 
           // Download error (separate from detail-load error to avoid clobbering the header)
-          #if !os(tvOS)
           if let dlErr = downloadError {
             Text(dlErr)
               .font(.footnote)
@@ -685,34 +725,14 @@ struct ItemDetailView: View {
               .accessibilityIdentifier(A11y.Detail.downloadError)
               .accessibilityValue(dlErr)
           }
-          #endif
 
-          // Next Episode button (TV show context only — both tvOS and iOS)
           if let next = nextEpisode, let action = onNextEpisode {
             Button {
               action()
             } label: {
               HStack(spacing: 10) {
                 Image(systemName: "forward.end.fill")
-                  #if os(tvOS)
-                  .font(.body.weight(.semibold))
-                  #else
                   .font(.subheadline.weight(.semibold))
-                  #endif
-                #if os(tvOS)
-                // ONE line on tvOS. Stacking "Next Episode" over the episode title made the
-                // button 122pt tall against Play's 92pt — the secondary action physically
-                // larger than the primary one, and the biggest focus target on the screen.
-                // The two lines say the same thing a single line does at 10 feet.
-                HStack(spacing: .dsSpaceSM) {
-                  Text("Next Episode")
-                    .font(.subheadline.weight(.semibold))
-                  Text((next.episodeNumber.map { "E\($0) · " } ?? "") + next.title)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
-                }
-                #else
                 VStack(alignment: .leading, spacing: .dsSpaceXXS) {
                   Text("Next Episode")
                     .font(.subheadline.weight(.semibold))
@@ -721,66 +741,29 @@ struct ItemDetailView: View {
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
                 }
-                #endif
                 Spacer()
                 Image(systemName: "chevron.right")
                   .font(.caption.weight(.semibold))
                   .foregroundStyle(.white.opacity(0.5))
               }
               .foregroundStyle(.white)
-              #if os(tvOS)
-              // Secondary action, sized like one. This was maxWidth: .infinity at 64pt tall
-              // — full screen width and TALLER than Play's 54pt — so the control for "skip
-              // to a different episode" dominated the one for "watch this episode". It also
-              // made Next Episode the biggest focus target on screen, which is half of why
-              // it stole default focus.
-              //
-              // Capped rather than hugging its text: the trailing episode title varies in
-              // length, and a button that changes width per episode makes the row jump as
-              // you move through a season.
-              .padding(.horizontal, .dsSpaceXL)
-              .padding(.vertical, 10)
-              .frame(maxWidth: 620, minHeight: 48, alignment: .leading)
-              #else
               .padding(.horizontal, 14)
               .padding(.vertical, 10)
               .frame(maxWidth: .infinity, minHeight: 44)
-              #endif
-              #if os(tvOS)
-              // .plain removes the system focus ring, so focus must be drawn explicitly —
-              // otherwise the button is visible, focusable and indistinguishable from an
-              // unfocused one, which reads to the user as "this control does nothing".
-              .background(focusedAction == .nextEpisode ? Color.dsAccent : Color.dsSurfaceHigh)
-              .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-              .scaleEffect(focusedAction == .nextEpisode ? 1.03 : 1.0)
-              .animation(.easeInOut(duration: 0.15), value: focusedAction)
-              #else
               .background(Color.dsSurfaceHigh)
               .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-              #endif
             }
             .dsPlainButton()
-            #if os(tvOS)
-            .focused($focusedAction, equals: .nextEpisode)
-            #endif
             .accessibilityIdentifier(A11y.Detail.nextEpisodeButton)
-            .accessibilityLabel("Next Episode\(next.episodeNumber.map { ", Episode \($0)" } ?? ""): \(next.title)")
-            .accessibilityHint("Opens episode detail")
+            .accessibilityLabel(Self.nextEpisodeAccessibilityLabel(next))
+            .accessibilityHint(Self.nextEpisodeAccessibilityHint)
           } else if isLastOfSeason {
             HStack(spacing: .dsSpaceSM) {
               Image(systemName: "flag.checkered")
-                #if os(tvOS)
-                .font(.body)
-                #else
                 .font(.subheadline)
-                #endif
                 .foregroundStyle(.white.opacity(0.45))
               Text("End of Season")
-                #if os(tvOS)
-                .font(.body)
-                #else
                 .font(.subheadline)
-                #endif
                 .foregroundStyle(.white.opacity(0.45))
             }
             .padding(.horizontal, 14)
@@ -788,18 +771,10 @@ struct ItemDetailView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(Color.dsSurface)
             .clipShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
-            .accessibilityLabel("End of season — no more episodes in this season")
+            .accessibilityLabel(Self.endOfSeasonAccessibilityLabel)
           }
 
-          // iOS episode identifier — S·E (red) + title (tvOS has it in the action row)
-          #if !os(tvOS)
-          if seasonNumber != nil || episodeNumber != nil {
-            let badge: String = {
-              if let s = seasonNumber, let e = episodeNumber { return "S\(s) · E\(e)" }
-              if let s = seasonNumber { return "Season \(s)" }
-              if let e = episodeNumber { return "Episode \(e)" }
-              return ""
-            }()
+          if let badge = episodeBadge {
             // iOS 26 deprecated Text + Text concatenation. HStack keeps the
             // two-color treatment (accent badge + white title) without it.
             HStack(alignment: .firstTextBaseline, spacing: .dsSpaceSM) {
@@ -811,65 +786,32 @@ struct ItemDetailView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(badge), \(shownTitle)")
           }
-          #endif
 
           if let summary = detail?.summary, !summary.isEmpty {
             Text(summary)
               .font(.body)
               .foregroundStyle(.white.opacity(0.88))
               .fixedSize(horizontal: false, vertical: true)
-              // tvOS: the panel is hard-capped at 52% of screen height and .clipped(),
-              // with no ScrollView (the iOS path has one). An unbounded summary therefore
-              // grew until it pushed the Cast section — and, on episodes, the Next Episode
-              // button — outside the clip region, where the focus engine cannot reach them
-              // because there is nothing to scroll. Content silently disappeared, and only
-              // for long synopses, so short test items looked fine.
-              //
-              // A ScrollView is not the fix here: tvOS scrolls via FOCUS, and Text is not
-              // focusable, so a scroll view containing only text still cannot be driven by
-              // the remote. Bounding the text is what keeps the focusable rows on screen.
-              #if os(tvOS)
-              .lineLimit(4)
-              #endif
           }
 
           if let cast = detail?.castList, !cast.isEmpty {
             castSection(cast: cast)
           }
 
-          #if !os(tvOS)
           // iOS: the shelf is the last thing in the scrolling panel. On tvOS the panel is
           // height-capped and clipped, so the shelf sits below the hero instead (tvBody).
           moreLikeThisShelf
-          #endif
 
-          #if !os(tvOS)
           Spacer(minLength: 32)
-          #endif
         }
-        #if os(tvOS)
-        // The focus scope covers the WHOLE action area, not just the Play/Start Over row.
-        //
-        // prefersDefaultFocus only decides a winner WITHIN its scope, and the scope used to
-        // wrap that row alone — so Next Episode, which sits outside it, was never competing
-        // against Play's preference. The engine then picked by geometry, and Next Episode is
-        // the largest target on screen, so opening any episode landed focus on "go to the
-        // NEXT one" rather than on Play. Scoping the whole panel is what makes the
-        // preference binding below actually mean something.
-        .focusScope(actionNamespace)
-        .padding(.horizontal, .dsSpaceTitleSafe)
-        .padding(.top, .dsSpaceXL)
-        .padding(.bottom, .dsSpaceXXL)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        #else
         .padding(.horizontal, .dsSpaceLG)
         .frame(maxWidth: horizontalSizeClass == .regular ? 720 : .infinity)
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.top, .dsSpaceLG)
         .padding(.bottom, .dsSpaceXXXL)
-        #endif
   }
   // end contentPanel
+  #endif
 
   // MARK: - Header
 
@@ -1034,7 +976,7 @@ struct ItemDetailView: View {
         genres.isEmpty ? nil : genres.joined(separator: ", ")
       ].compactMap { $0 }.joined(separator: ", ")
 
-      ScrollView(.horizontal, showsIndicators: false) {
+      pillContainer {
         HStack(spacing: .dsSpaceSM) {
           if let year {
             MetadataPill(text: String(year))
@@ -1051,15 +993,15 @@ struct ItemDetailView: View {
             HStack(spacing: 3) {
               Image(systemName: "star.fill")
                 .foregroundStyle(Color.dsWarning)
-                .font(.caption.weight(.medium))
+                .font(.itemDetailPill)
                 .accessibilityHidden(true)
               Text(String(format: "%.1f", starRating))
                 .foregroundStyle(.white.opacity(0.85))
-                .font(.caption.weight(.medium))
+                .font(.itemDetailPill)
                 .accessibilityLabel("Rating: \(String(format: "%.1f", starRating)) out of 10")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, PillMetrics.horizontal)
+            .padding(.vertical, PillMetrics.vertical)
             .background(Color.dsSurfaceRaised)
             .clipShape(Capsule())
           }
@@ -1070,7 +1012,7 @@ struct ItemDetailView: View {
               QualityBadge(text: badge)
             }
           }
-          ForEach(genres, id: \.self) { genre in
+          ForEach(shownGenres(genres), id: \.self) { genre in
             MetadataPill(text: genre)
           }
         }
@@ -1079,6 +1021,23 @@ struct ItemDetailView: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(metaLabel)
     }
+  }
+
+  @ViewBuilder
+  private func pillContainer<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    #if os(tvOS)
+    content()
+    #else
+    ScrollView(.horizontal, showsIndicators: false) { content() }
+    #endif
+  }
+
+  private func shownGenres(_ genres: [String]) -> [String] {
+    #if os(tvOS)
+    return Array(genres.prefix(3))
+    #else
+    return genres
+    #endif
   }
 
   private func formatDuration(_ seconds: Int) -> String {
@@ -1192,7 +1151,7 @@ struct ItemDetailView: View {
 
     VStack(alignment: .leading, spacing: 10) {
       Text("Cast & Crew")
-        .font(.headline)
+        .font(Self.castTitleFont)
         .foregroundStyle(.white)
         .accessibilityAddTraits(.isHeader)
 
@@ -1220,17 +1179,22 @@ struct ItemDetailView: View {
     }
   }
 
+  private static var castTitleFont: Font {
+    #if os(tvOS)
+    return .dsTVLabel
+    #else
+    return .headline
+    #endif
+  }
+
   @ViewBuilder
   private func castAvatar(_ person: ItemDetail.Person) -> some View {
-    // tvOS is a fixed 1920x1080 layout viewed from ~10 feet: a 64pt circle with
-    // .caption2 labels is unreadable there. Same reasoning DiagnosticLogView already
-    // applies to its own text.
     #if os(tvOS)
-    let avatarSize: CGFloat = 120
-    let nameFont: Font = .system(size: 22, weight: .medium)
-    let roleFont: Font = .system(size: 18)
-    let cellWidth: CGFloat = 150
-    let initialsFont: Font = .system(size: 40, weight: .semibold)
+    let avatarSize: CGFloat = 96
+    let nameFont: Font = .dsTVCaptionEmphasis
+    let roleFont: Font = .dsTVCaption
+    let cellWidth: CGFloat = 220
+    let initialsFont: Font = .dsTVHeadline
     #else
     let avatarSize: CGFloat = 64
     let nameFont: Font = .caption.weight(.medium)
@@ -1309,7 +1273,7 @@ struct ItemDetailView: View {
         Text("More Like This")
           #if os(tvOS)
           .font(.dsTVSectionTitle)
-          .padding(.horizontal, .dsSpaceTitleSafe)
+          .padding(.horizontal, .dsSpaceColossal)
           #else
           .font(.headline)
           #endif
@@ -1327,7 +1291,7 @@ struct ItemDetailView: View {
             }
           }
           #if os(tvOS)
-          .padding(.horizontal, .dsSpaceTitleSafe)
+          .padding(.horizontal, .dsSpaceColossal)
           .padding(.vertical, .dsSpaceLG)
           .focusSection()
           #else
@@ -1633,15 +1597,35 @@ private struct MetadataFixerSheet: View {
 
 // MARK: - Metadata Pill
 
+private enum PillMetrics {
+  #if os(tvOS)
+  static let horizontal: CGFloat = 16
+  static let vertical: CGFloat = 8
+  #else
+  static let horizontal: CGFloat = 10
+  static let vertical: CGFloat = 5
+  #endif
+}
+
+private extension Font {
+  static var itemDetailPill: Font {
+    #if os(tvOS)
+    return .dsTVCaptionEmphasis
+    #else
+    return .caption.weight(.medium)
+    #endif
+  }
+}
+
 private struct MetadataPill: View {
   let text: String
 
   var body: some View {
     Text(text)
-      .font(.caption.weight(.medium))
+      .font(.itemDetailPill)
       .foregroundStyle(.white.opacity(0.85))
-      .padding(.horizontal, 10)
-      .padding(.vertical, 5)
+      .padding(.horizontal, PillMetrics.horizontal)
+      .padding(.vertical, PillMetrics.vertical)
       .background(Color.dsSurfaceRaised)
       .clipShape(Capsule())
   }
@@ -1652,12 +1636,22 @@ private struct MetadataPill: View {
 private struct QualityBadge: View {
   let text: String
 
+  #if os(tvOS)
+  private static var font: Font { .dsTVCaptionEmphasis }
+  private static let horizontalPadding: CGFloat = 16
+  private static let verticalPadding: CGFloat = 8
+  #else
+  private static var font: Font { .caption2.weight(.bold) }
+  private static let horizontalPadding: CGFloat = 9
+  private static let verticalPadding: CGFloat = .dsSpaceXS
+  #endif
+
   var body: some View {
     Text(text)
-      .font(.caption2.weight(.bold))
+      .font(Self.font)
       .foregroundStyle(Color.dsAccent)
-      .padding(.horizontal, 9)
-      .padding(.vertical, .dsSpaceXS)
+      .padding(.horizontal, Self.horizontalPadding)
+      .padding(.vertical, Self.verticalPadding)
       .overlay(Capsule().stroke(Color.dsAccent.opacity(0.6), lineWidth: 1))
       .clipShape(Capsule())
   }
