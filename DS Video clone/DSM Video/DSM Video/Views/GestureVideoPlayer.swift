@@ -194,6 +194,9 @@ struct GestureVideoPlayer: View {
     }
 
     #if os(tvOS)
+    @State private var tvInButtonRow = false
+    @State private var tvFocusSync: Task<Void, Never>?
+    @State private var tvFocusRequest: Task<Void, Never>?
     @FocusState private var focusedControl: TVFocusField?
     enum TVFocusField { case scrubber, skipStart, back15, playPause, forward15, skipEnd,
                         captions, speed, episodes, skipIntro, hidden, errorRetry, errorDismiss }
@@ -306,7 +309,7 @@ struct GestureVideoPlayer: View {
             if newValue {
                 controlsInteractive = true
                 #if os(tvOS)
-                focusedControl = .scrubber
+                requestTVFocus(.scrubber)
                 #endif
             } else {
                 controlsHideTask?.cancel()
@@ -389,9 +392,18 @@ struct GestureVideoPlayer: View {
         return base
             .onPlayPauseCommand { togglePlayPause() }
             .onMoveCommand { direction in handleTVMoveCommand(direction: direction) }
+            .onAppear { requestTVFocus(.scrubber) }
+            .onChange(of: focusedControl) { _, field in
+                tvFocusSync?.cancel()
+                tvFocusSync = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled, let field else { return }
+                    tvInButtonRow = Self.tvButtonRowOrder.contains(field)
+                }
+            }
             .onChange(of: showCaptionsPicker) { _, isOpen in
                 if !isOpen && showControls {
-                    focusedControl = .captions
+                    requestTVFocus(.captions)
                     scheduleHideControls()
                 }
             }
@@ -1219,12 +1231,20 @@ struct GestureVideoPlayer: View {
 
     private static let tvPlaybackSpeeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
-    private var tvButtonRowFields: [TVFocusField] {
-        Self.tvButtonRowOrder.filter { $0 != .episodes || onGoToShow != nil }
-    }
-
     private var tvSpeedLabel: String {
         playbackRate == 1.0 ? "1×" : String(format: "%.2g×", playbackRate)
+    }
+
+    private func requestTVFocus(_ field: TVFocusField) {
+        tvFocusRequest?.cancel()
+        tvFocusRequest = Task { @MainActor in
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled, showControls, !showCaptionsPicker, playerError == nil else { return }
+                if focusedControl == field { return }
+                focusedControl = field
+            }
+        }
     }
 
     private func revealTVControls() {
@@ -1313,42 +1333,35 @@ struct GestureVideoPlayer: View {
             revealTVControls()
             return
         }
-        let current = focusedControl ?? .hidden
-        switch current {
-        case .scrubber, .hidden:
-            switch direction {
-            case .left, .right:
-                guard !blockDpadSeek else { break }
+        tvFocusRequest?.cancel()
+        if tvInButtonRow {
+            if direction == .up {
+                tvInButtonRow = false
                 focusedControl = .scrubber
-                tvSkip(by: direction == .right ? skipForwardSeconds : -skipBackwardSeconds)
-            case .up:
-                if showSkipIntroNow {
-                    focusedControl = .skipIntro
-                } else {
-                    focusedControl = .scrubber
-                }
-            case .down:
-                focusedControl = .playPause
-            @unknown default:
-                break
             }
-        case .skipIntro:
-            if direction == .down { focusedControl = .scrubber }
-        case .errorRetry, .errorDismiss:
+            scheduleHideControls()
+            return
+        }
+        switch direction {
+        case .left, .right:
+            guard !blockDpadSeek, focusedControl != .skipIntro else { break }
             focusedControl = .scrubber
-        case .skipStart, .back15, .playPause, .forward15, .skipEnd, .captions, .speed, .episodes:
-            let fields = tvButtonRowFields
-            guard let idx = fields.firstIndex(of: current) else {
+            tvSkip(by: direction == .right ? skipForwardSeconds : -skipBackwardSeconds)
+        case .up:
+            if showSkipIntroNow {
+                focusedControl = .skipIntro
+            } else {
+                focusedControl = .scrubber
+            }
+        case .down:
+            if focusedControl == .skipIntro {
+                focusedControl = .scrubber
+            } else {
+                tvInButtonRow = true
                 focusedControl = .playPause
-                break
             }
-            switch direction {
-            case .left: focusedControl = fields[max(0, idx - 1)]
-            case .right: focusedControl = fields[min(fields.count - 1, idx + 1)]
-            case .up: focusedControl = .scrubber
-            case .down: break
-            @unknown default: break
-            }
+        @unknown default:
+            break
         }
         scheduleHideControls()
     }

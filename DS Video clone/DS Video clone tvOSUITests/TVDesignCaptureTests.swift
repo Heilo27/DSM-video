@@ -96,7 +96,7 @@ final class TVDesignCaptureTests: XCTestCase {
     tap(.up, settle: 0.8)
     shoot("07-player-controls")
     tap(.down, settle: 0.5)
-    _ = press(.right, limit: 10, app: app) { $0.label == "Subtitles and Audio" }
+    tap(.right, times: 3, settle: 0.5)
     shoot("08-player-top-row")
     tap(.select, settle: 2)
     shoot("09-player-tracks")

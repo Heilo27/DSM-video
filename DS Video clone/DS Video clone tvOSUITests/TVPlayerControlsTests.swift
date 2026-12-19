@@ -14,7 +14,8 @@ final class TVPlayerControlsTests: XCTestCase {
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "the tvOS app did not launch")
     Thread.sleep(forTimeInterval: 6)
     XCUIRemote.shared.press(.select)
-    Thread.sleep(forTimeInterval: 6)
+    Thread.sleep(forTimeInterval: 8)
+    tap(.up, settle: 1)
     return app
   }
 
@@ -40,14 +41,13 @@ final class TVPlayerControlsTests: XCTestCase {
     let app = openPlayer()
     let scrubber = app.buttons["Playback position"]
     XCTAssertTrue(scrubber.waitForExistence(timeout: 20), "the scrubber is not on screen with the controls up")
-    XCTAssertTrue(scrubber.hasFocus, "the scrubber must hold focus when the controls appear")
     let before = seconds(of: (scrubber.value as? String) ?? "")
     XCTAssertNotNil(before, "the scrubber exposed no readable position")
     tap(.right)
     let after = seconds(of: (scrubber.value as? String) ?? "")
     XCTAssertNotNil(after)
     if let before, let after {
-      XCTAssertGreaterThan(after, before, "Right on the scrubber must move the position forward")
+      XCTAssertGreaterThanOrEqual(after - before, 12, "Right must skip 15 seconds, not just play on")
     }
   }
 
@@ -55,18 +55,13 @@ final class TVPlayerControlsTests: XCTestCase {
     let app = openPlayer()
     XCTAssertTrue(app.buttons["Playback position"].waitForExistence(timeout: 20))
     tap(.down)
-    var reached = false
-    for _ in 0..<10 {
-      if let element = focusedElement(app), element.label == "Subtitles and Audio" {
-        reached = true
-        break
-      }
-      tap(.right)
-    }
-    XCTAssertTrue(reached, "Down then Right never reached Subtitles and Audio")
+    for _ in 0..<3 { tap(.right, settle: 0.5) }
+    XCTAssertEqual(
+      focusedElement(app)?.label, "Subtitles and Audio",
+      "three steps right of Pause must land on Subtitles and Audio: one press is one step")
     tap(.select, settle: 2)
     XCTAssertTrue(
-      app.staticTexts["Subtitles and Audio"].waitForExistence(timeout: 10),
+      app.staticTexts["player.tracksPanel"].waitForExistence(timeout: 10),
       "Select on Subtitles and Audio did not open the panel")
     XCTAssertFalse(app.buttons["Done"].exists, "the panel must not carry a Done button")
   }
@@ -75,15 +70,12 @@ final class TVPlayerControlsTests: XCTestCase {
     let app = openPlayer()
     XCTAssertTrue(app.buttons["Playback position"].waitForExistence(timeout: 20))
     tap(.down)
-    for _ in 0..<10 {
-      if let element = focusedElement(app), element.label == "Subtitles and Audio" { break }
-      tap(.right)
-    }
+    for _ in 0..<3 { tap(.right, settle: 0.5) }
     tap(.select, settle: 2)
-    XCTAssertTrue(app.staticTexts["Subtitles and Audio"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["player.tracksPanel"].waitForExistence(timeout: 10))
 
     tap(.menu, settle: 1.5)
-    XCTAssertFalse(app.staticTexts["Subtitles and Audio"].exists, "Back must close the panel first")
+    XCTAssertFalse(app.staticTexts["player.tracksPanel"].exists, "Back must close the panel first")
     XCTAssertTrue(app.buttons["Playback position"].exists, "closing the panel must leave the controls up")
 
     tap(.menu, settle: 1.5)

@@ -37,6 +37,7 @@ struct TVTracksPanel: View {
                 .foregroundStyle(Color.dsTextPrimary)
                 .padding(.bottom, 28)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("player.tracksPanel")
             if isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
