@@ -4,8 +4,7 @@ import SwiftUI
 
 // Token accessors now resolve through the active Theme (ThemeHolder.shared.current).
 // They are read inside View bodies, so SwiftUI tracks the @Observable access and
-// re-renders on theme swap. Values for the Classic theme are byte-identical to the
-// previous literals — see Theme.classic.
+// re-renders on theme swap.
 @MainActor
 extension Color {
     // Backgrounds
@@ -15,9 +14,10 @@ extension Color {
     static var dsSurfaceRaised: Color { ThemeHolder.shared.current.surfaceRaised } // current-state legacy
 
     // Accent
-    static var dsAccent:        Color { ThemeHolder.shared.current.accent }        // primary red
-    /// Foreground color to place ON accent fills (Classic = white).
+    static var dsAccent:        Color { ThemeHolder.shared.current.accent }
     static var dsAccentOn:      Color { ThemeHolder.shared.current.accentOn }
+    static var dsAccentText:    Color { ThemeHolder.shared.current.accentText }
+    static var dsProgress:      Color { ThemeHolder.shared.current.progress }
 
     // Status / semantic
     static var dsSuccess:       Color { ThemeHolder.shared.current.success }       // watched badge, complete

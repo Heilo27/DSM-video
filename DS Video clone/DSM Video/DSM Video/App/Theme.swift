@@ -54,8 +54,9 @@ struct Theme: Equatable, Sendable {
 
     // Accent
     let accent: Color
-    /// Foreground color placed ON accent fills (e.g. text/icons over the accent red).
     let accentOn: Color
+    let accentText: Color
+    let progress: Color
 
     // Status / semantic
     let success: Color
@@ -156,7 +157,7 @@ extension Theme {
     init(
         id: ThemeID,
         background: Color, surface: Color, surfaceHigh: Color, surfaceRaised: Color,
-        accent: Color, accentOn: Color,
+        accent: Color, accentOn: Color, accentText: Color, progress: Color,
         success: Color, error: Color, warning: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, textMuted: Color, textInactive: Color,
         borderSubtle: Color, borderStrong: Color,
@@ -183,6 +184,7 @@ extension Theme {
         self.background = background; self.surface = surface
         self.surfaceHigh = surfaceHigh; self.surfaceRaised = surfaceRaised
         self.accent = accent; self.accentOn = accentOn
+        self.accentText = accentText; self.progress = progress
         self.success = success; self.error = error; self.warning = warning
         self.textPrimary = textPrimary; self.textSecondary = textSecondary
         self.textTertiary = textTertiary; self.textMuted = textMuted; self.textInactive = textInactive
@@ -207,7 +209,7 @@ extension Theme {
     }
 }
 
-// MARK: - Classic (current production look — values copied verbatim from tokens)
+// MARK: - Classic 
 
 extension Theme {
     static let classic = Theme(
@@ -216,10 +218,12 @@ extension Theme {
         surface:        Color(hex: "#111111"),
         surfaceHigh:    Color(hex: "#1C1C1E"),
         surfaceRaised:  Color(hex: "#2C2C2E"),
-        accent:         Color(hex: "#D1262F"),
+        accent:         Color(hex: "#1D64D8"),
         accentOn:       .white,
+        accentText:     Color(hex: "#7DB3FF"),
+        progress:       Color(hex: "#FFB547"),
         success:        Color(hex: "#32D583"),
-        error:          Color(hex: "#E85A4F"),
+        error:          Color(hex: "#FF6B5E"),
         warning:        Color(hex: "#FFB547"),
         textPrimary:    .white,
         textSecondary:  .white.opacity(0.75),
@@ -259,15 +263,16 @@ extension Theme {
 extension Theme {
     static let redesign = Theme(
         id: .redesign,
-        // Nitrate: warm filmic dark, amber-gold accent, ivory text (red kept only for errors).
         background:     Color(hex: "#14110C"),
         surface:        Color(hex: "#1E1A13"),
         surfaceHigh:    Color(hex: "#2A241A"),
         surfaceRaised:  Color(hex: "#38301F"),
         accent:         Color(hex: "#E8B04B"),
         accentOn:       Color(hex: "#0B0A08"),
+        accentText:     Color(hex: "#E8B04B"),
+        progress:       Color(hex: "#8FB8E8"),
         success:        Color(hex: "#6FCF8E"),
-        error:          Color(hex: "#E5594C"),
+        error:          Color(hex: "#FF7A6B"),
         warning:        Color(hex: "#F2C14E"),
         textPrimary:    Color(hex: "#F5EFE3"),
         textSecondary:  Color(hex: "#C9C0AE"),
@@ -300,16 +305,16 @@ extension Theme {
 extension Theme {
     static let cinematic = Theme(
         id: .cinematic,
-        // Warm filmic charcoal ground (not pure black), richer brand red, cool counter-tone
-        // reserved for atmospherics only.
         background:     Color(hex: "#0B0A0C"),
         surface:        Color(hex: "#141317"),
         surfaceHigh:    Color(hex: "#1E1C22"),
         surfaceRaised:  Color(hex: "#2A2730"),
-        accent:         Color(hex: "#E23744"),
+        accent:         Color(hex: "#2563D9"),
         accentOn:       .white,
+        accentText:     Color(hex: "#86B6FF"),
+        progress:       Color(hex: "#FFB547"),
         success:        Color(hex: "#32D583"),
-        error:          Color(hex: "#E85A4F"),
+        error:          Color(hex: "#FF6B5E"),
         warning:        Color(hex: "#FFB547"),
         textPrimary:    Color(hex: "#F7F5F8"),
         textSecondary:  Color(hex: "#B8B4C0"),
@@ -338,9 +343,9 @@ extension Theme {
         usesCinematicChrome: true,
         cardShadow: ThemeShadow(color: Color.black.opacity(0.55), radius: 14, x: 0, y: 8),
         heroShadow: ThemeShadow(color: Color.black.opacity(0.65), radius: 28, x: 0, y: 14),
-        accentGlow: Color(hex: "#E23744").opacity(0.45),
+        accentGlow: Color(hex: "#2563D9").opacity(0.45),
         atmosphereColors: [
-            Color(hex: "#7A1420").opacity(0.55),   // deep crimson
+            Color(hex: "#14307A").opacity(0.55),
             Color(hex: "#1FB6C9").opacity(0.28)    // faint cyan counter-tone
         ],
         heroScrim: [

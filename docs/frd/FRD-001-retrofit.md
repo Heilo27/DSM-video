@@ -163,6 +163,13 @@ Timing" row, adjusted with left and right, appears only when a subtitle track ex
 current track and focus starts on it.
 *Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 7; round 2, fix 8. Extends FR-061 and FR-312.
 
+**FR-315 [STATED, Ryan, 2026-12-19]** — *One meaning for each color.* On iPhone, iPad and Apple TV, red means
+danger only: an error, or an action that deletes or signs out. The theme's action color (blue in Classic and
+Cinematic, amber in Nitrate) marks what a person can press and what is selected. The progress color (amber in
+Classic and Cinematic, soft blue in Nitrate) marks how far a title was watched or downloaded. Green marks watched
+or complete. No color carries its meaning alone: an icon, a label or a shape says the same thing. Text reaches
+4.5:1 contrast on its background in every theme. The app icon keeps its red play symbol.
+
 **FR-310 [STATED; AMENDED 2026-12-19, hill climb round 2]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
 under a scrim, with no black band. A real backdrop is sharp and full screen. When the show has only a poster,
 the page draws it heavily blurred and darkened as the background and shows the same poster sharp, in its own
