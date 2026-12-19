@@ -31,11 +31,12 @@ enum SettingsText {
   static let signOut = "Sign Out"
   static let signOutConfirmTitle = "Sign out?"
 
+  static let changeServerMessage = "This signs you out, deletes all downloads on this device, and returns to setup so you can connect to a different server."
+
   #if os(tvOS)
   static let signOutMessage = "You will need to sign in again to watch on this Apple TV."
   #else
   static let signOutMessage = "This deletes all downloads on this device. You will need to sign in again to watch. Progress your server has not received yet is lost if the server cannot be reached."
-  static let changeServerMessage = "This signs you out, deletes all downloads on this device, and returns to setup so you can connect to a different server."
   #endif
 }
 
