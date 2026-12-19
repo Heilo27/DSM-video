@@ -55,6 +55,10 @@ enum SeasonExpansionStore {
     UserDefaults.standard.set(Array(selection).sorted(), forKey: key(showID: showID))
   }
 
+  static func setOnly(season: Int, showID: String) {
+    UserDefaults.standard.set([season], forKey: key(showID: showID))
+  }
+
   /// Whether a season should start expanded: the user's stored choice when they have one,
   /// otherwise the default rule.
   ///
