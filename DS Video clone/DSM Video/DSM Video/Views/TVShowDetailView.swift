@@ -1133,7 +1133,7 @@ private struct TVShowDetailScrollView: View {
             .padding(.horizontal, .dsSpaceLG)
             .padding(.top, .dsSpaceMD)
             .frame(maxWidth: usesShelf ? 720 : .infinity, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
 
         resumeButton
@@ -1299,8 +1299,8 @@ private struct TVShowDetailScrollView: View {
       .dsPrimaryButton(fillsWidth: true)
       .padding(.horizontal, .dsSpaceLG)
       .padding(.top, .dsSpaceMD)
-      .frame(maxWidth: horizontalSizeClass == .regular ? 720 : .infinity)
-      .frame(maxWidth: .infinity, alignment: .center)
+      .frame(maxWidth: horizontalSizeClass == .regular ? 720 : .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityLabel(resumeLabel)
       .accessibilityHint(resume.isResume ? "Resumes the episode where you left off" : "Plays the first episode")
     }
@@ -1374,6 +1374,7 @@ private struct TVShowDetailScrollView: View {
 
 #if !os(tvOS)
 private struct iOSSeasonSection: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   enum Layout { case rows, shelf }
 
   @Environment(AppState.self) private var appState
@@ -1507,13 +1508,23 @@ private struct iOSSeasonSection: View {
                                          highlightSeason: highlightSeason)
       } label: {
         HStack {
-          Text("Season \(season.seasonNumber)")
-            .font(.headline)
-            .foregroundStyle(.white)
+          VStack(alignment: .leading, spacing: .dsSpaceXS) {
+            Text("Season \(season.seasonNumber)")
+              .font(.headline)
+              .foregroundStyle(.white)
+              .fixedSize(horizontal: false, vertical: true)
+            if typeSize.isAccessibilitySize {
+              Text("\(season.episodeCount) ep\(season.episodeCount == 1 ? "" : "s")")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.75))
+            }
+          }
           Spacer()
-          Text("\(season.episodeCount) ep\(season.episodeCount == 1 ? "" : "s")")
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.75))
+          if !typeSize.isAccessibilitySize {
+            Text("\(season.episodeCount) ep\(season.episodeCount == 1 ? "" : "s")")
+              .font(.caption)
+              .foregroundStyle(.white.opacity(0.75))
+          }
           Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
             .font(.caption)
             .foregroundStyle(.white.opacity(0.75))
