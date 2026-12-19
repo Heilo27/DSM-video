@@ -90,7 +90,7 @@ struct MainView: View {
                 .accessibilityIdentifier(A11y.Tab.settings)
             }
         }
-        .tint(Color.dsAccent)
+        .tint(Color.dsAccentText)
       case .split:
         SplitView()
       }
@@ -235,9 +235,7 @@ private struct SplitView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    // Tint the whole split view so the sidebar selection highlight and row icons
-    // use the theme accent (red for Classic / amber for Nitrate) instead of system blue.
-    .tint(Color.dsAccent)
+    .tint(Color.dsAccentText)
   }
 
   @ViewBuilder
@@ -468,10 +466,10 @@ struct SearchView: View {
           } label: {
             Text("Retry")
               .font(.subheadline.weight(.semibold))
-              .foregroundStyle(.white)
+              .foregroundStyle(Color.dsAccentOn)
               .padding(.horizontal, .dsSpaceXXL)
               .padding(.vertical, 10)
-              .background(Color.dsError)
+              .background(Color.dsAccent)
               .clipShape(Capsule())
           }
           .buttonStyle(.plain)
@@ -712,7 +710,7 @@ private struct RecentSearchesView: View {
         Spacer()
         Button("Clear All", action: onClearAll)
           .font(.subheadline)
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.dsAccentText)
       }
       .padding(.horizontal, .dsSpaceLG)
 
@@ -805,10 +803,10 @@ private struct SearchResultCell: View {
 
         Text(typeLabel)
           .font(.caption2.weight(.medium))
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.dsTextSecondary)
           .padding(.horizontal, 7)
           .padding(.vertical, .dsSpaceXXS)
-          .background(Color.dsAccent.opacity(0.15))
+          .background(Color.dsSurfaceRaised)
           .clipShape(Capsule())
       }
 
@@ -1163,7 +1161,7 @@ struct DownloadsView: View {
             .fill(Color.dsSurface)
             .frame(height: 10)
           RoundedRectangle(cornerRadius: 5)  // literal: storage-bar fill, matches the track
-            .fill(Color.dsAccent)
+            .fill(Color.dsProgress)
             .frame(
               width: geo.size.width * CGFloat(
                 DownloadStorageFigure.fillFraction(usedBytes: usedByAppBytes, totalBytes: totalBytes)),
@@ -1223,7 +1221,7 @@ struct DownloadsView: View {
               } label: {
                 Text("Retry")
                   .font(.subheadline.weight(.semibold))
-                  .foregroundStyle(Color.dsAccent)
+                  .foregroundStyle(Color.dsAccentText)
                   .frame(minHeight: 44)
                   .padding(.horizontal, .dsSpaceSM)
               }
@@ -1396,7 +1394,7 @@ private struct ActiveDownloadCell: View {
           }
         }
         ProgressView(value: progress)
-          .tint(isPaused || state.isQueued ? Color.dsTextSecondary : Color.dsAccent)
+          .tint(isPaused || state.isQueued ? Color.dsTextSecondary : Color.dsProgress)
         Text(state.detail)
           .font(.caption)
           .foregroundStyle(Color.dsTextSecondary)
@@ -1410,7 +1408,7 @@ private struct ActiveDownloadCell: View {
         Button(action: onPause) {
           Image(systemName: "pause.circle.fill")
             .font(.title3)
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsAccentText)
         }
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
@@ -1419,7 +1417,7 @@ private struct ActiveDownloadCell: View {
         Button(action: onResume) {
           Image(systemName: "play.circle.fill")
             .font(.title3)
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsAccentText)
         }
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
@@ -1466,7 +1464,7 @@ private struct DownloadedItemCell: View {
         } label: {
           Image(systemName: "trash")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.dsError)
             .padding(6)
             .background(Color.black.opacity(0.55), in: Circle())
         }
@@ -1511,7 +1509,7 @@ private struct DownloadedItemCell: View {
               ZStack(alignment: .leading) {
                 Color.white.opacity(0.25)
                   .frame(height: 3)
-                Color.dsAccent
+                Color.dsProgress
                   .frame(width: barGeo.size.width * frac, height: 3)
               }
             }
@@ -1637,6 +1635,7 @@ struct SettingsView: View {
           showChangeServerConfirm = true
         } label: {
           Label("Change Server", systemImage: "arrow.triangle.2.circlepath")
+            .foregroundStyle(Color.dsError)
         }
         HStack {
           Text("Default Port")
@@ -1859,6 +1858,7 @@ struct SettingsView: View {
 
       Section {
         Button("Logout", role: .destructive) { showLogoutConfirm = true }
+          .foregroundStyle(Color.dsError)
       }
     }
     .navigationTitle("Settings")
@@ -2007,7 +2007,7 @@ private struct HowToStep: View {
         if let number {
           Text(number + ".")
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsTextSecondary)
             .monospacedDigit()
         }
         Text(title)

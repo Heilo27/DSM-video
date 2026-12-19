@@ -48,7 +48,7 @@ struct RefreshFailedNotice: View {
   var body: some View {
     HStack(spacing: .dsSpaceMD) {
       Image(systemName: "exclamationmark.triangle")
-        .foregroundStyle(Color.dsAccent)
+        .foregroundStyle(Color.dsError)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: .dsSpaceXXS) {
         Text(LoadFailurePresentation.noticeTitle)

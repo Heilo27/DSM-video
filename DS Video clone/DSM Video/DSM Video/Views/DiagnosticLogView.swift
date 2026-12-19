@@ -186,8 +186,8 @@ struct DiagnosticLogView: View {
   private func color(for level: DiagnosticLog.Level) -> Color {
     switch level {
     case .info: return .white
-    case .warn: return .yellow
-    case .error: return .red
+    case .warn: return Color.dsWarning
+    case .error: return Color.dsError
     }
   }
 }

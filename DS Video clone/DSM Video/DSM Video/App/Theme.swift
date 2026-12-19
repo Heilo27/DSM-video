@@ -61,6 +61,7 @@ struct Theme: Equatable, Sendable {
     // Status / semantic
     let success: Color
     let error: Color
+    let errorOnLight: Color
     let warning: Color
 
     // Text
@@ -161,6 +162,7 @@ extension Theme {
         success: Color, error: Color, warning: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, textMuted: Color, textInactive: Color,
         borderSubtle: Color, borderStrong: Color,
+        errorOnLight: Color = Color(hex: "#9E1414"),
         focusFill: Color = Color(white: 0.22),
         focusFillStrong: Color = Color(white: 0.35),
         radiusSm: CGFloat, radiusMd: CGFloat, radiusLg: CGFloat, radiusPill: CGFloat,
@@ -185,7 +187,7 @@ extension Theme {
         self.surfaceHigh = surfaceHigh; self.surfaceRaised = surfaceRaised
         self.accent = accent; self.accentOn = accentOn
         self.accentText = accentText; self.progress = progress
-        self.success = success; self.error = error; self.warning = warning
+        self.success = success; self.error = error; self.errorOnLight = errorOnLight; self.warning = warning
         self.textPrimary = textPrimary; self.textSecondary = textSecondary
         self.textTertiary = textTertiary; self.textMuted = textMuted; self.textInactive = textInactive
         self.borderSubtle = borderSubtle; self.borderStrong = borderStrong

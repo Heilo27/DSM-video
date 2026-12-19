@@ -742,7 +742,7 @@ private struct TVShowEpisodeCard: View {
             .frame(height: 8)
             .overlay(alignment: .leading) {
               Rectangle()
-                .fill(Color.dsAccent)
+                .fill(Color.dsProgress)
                 .frame(width: Self.width * fraction)
             }
         }
@@ -1001,7 +1001,7 @@ private struct StillWatchingOverlay: View {
     Button(action: action) {
       Label(label, systemImage: sfSymbol)
         .font(.dsTVHeadline)
-        .foregroundStyle(.white)
+        .foregroundStyle(isPrimary ? Color.dsAccentOn : .white)
         .frame(width: 280, height: 60)
         .background(
           Group {
@@ -1433,7 +1433,7 @@ private struct iOSSeasonSection: View {
                 episodeLoadTask = Task { await load() }
               }
               .font(.footnote)
-              .foregroundStyle(Color.dsAccent)
+              .foregroundStyle(Color.dsAccentText)
             }
             .padding(.horizontal, .dsSpaceLG)
             .padding(.vertical, .dsSpaceMD)
@@ -1527,7 +1527,7 @@ private struct iOSEpisodeRow: View {
     HStack(spacing: .dsSpaceMD) {
       Text(ep.episodeNumber.map { "E\($0)" } ?? "–")
         .font(.caption.weight(.semibold).monospacedDigit())
-        .foregroundStyle(isHighlighted ? Color.dsAccent : .white.opacity(0.75))
+        .foregroundStyle(isHighlighted ? Color.dsAccentText : .white.opacity(0.75))
         .frame(width: 32, alignment: .center)
 
       VStack(alignment: .leading, spacing: 3) {
@@ -1539,7 +1539,7 @@ private struct iOSEpisodeRow: View {
           if isHighlighted {
             Image(systemName: "play.circle.fill")
               .font(.caption)
-              .foregroundStyle(Color.dsAccent)
+              .foregroundStyle(Color.dsAccentText)
               .accessibilityLabel("Resume here")
           }
         }
@@ -1721,7 +1721,7 @@ private struct iOSCircularProgress: View {
       Circle().stroke(Color.white.opacity(0.2), lineWidth: 2)
       Circle()
         .trim(from: 0, to: fraction)
-        .stroke(Color.dsAccent, lineWidth: 2)
+        .stroke(Color.dsProgress, lineWidth: 2)
         .rotationEffect(.degrees(-90))
     }
   }

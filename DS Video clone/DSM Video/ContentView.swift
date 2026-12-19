@@ -107,6 +107,7 @@ struct RootView: View {
             }
         }
         #endif
+        .tint(Color.dsAccentText)
         .preferredColorScheme(.dark)
     }
 }
@@ -155,14 +156,13 @@ private struct LaunchAnimationView: View {
                             .foregroundStyle(Color.white.opacity(0.9))
                             .rotationEffect(.degrees(ring1Rotation))
 
-                        // Logo: red circle + play triangle
                         ZStack {
                             Circle()
-                                .fill(Color.dsAccent)
+                                .fill(Color.dsTextPrimary)
                                 .frame(width: 64, height: 64)
                             Image(systemName: "play.fill")
                                 .font(.system(size: 26))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.dsBackground)
                                 .offset(x: 2)
                         }
                     }
@@ -314,7 +314,7 @@ private struct LaserView: View {
                 Rectangle()
                     .fill(
                         LinearGradient(
-                            colors: [Color.dsAccent.opacity(0.9), Color.dsAccent.opacity(0.2)],
+                            colors: [Color.dsTextPrimary.opacity(0.9), Color.dsTextPrimary.opacity(0.2)],
                             startPoint: .leading,
                             endPoint: .trailing
                         )

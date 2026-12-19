@@ -813,7 +813,7 @@ struct ItemDetailView: View {
             // iOS 26 deprecated Text + Text concatenation. HStack keeps the
             // two-color treatment (accent badge + white title) without it.
             HStack(alignment: .firstTextBaseline, spacing: .dsSpaceSM) {
-              Text(badge).foregroundStyle(Color.dsAccent)
+              Text(badge).foregroundStyle(Color.dsTextSecondary)
               Text(shownTitle).foregroundStyle(.white)
             }
             .font(.title3.weight(.bold))
@@ -938,7 +938,7 @@ struct ItemDetailView: View {
                   Text((detail?.type ?? "") == "tvshow" ? "SERIES" : "FEATURE")
                     .font(.dsEyebrow)
                     .tracking(2)
-                    .foregroundStyle(Color.dsAccent)
+                    .foregroundStyle(Color.dsTextSecondary)
                   Text(shownTitle)
                     .font(.dsDisplay)
                     .foregroundStyle(Color.dsTextPrimary)
@@ -1032,7 +1032,7 @@ struct ItemDetailView: View {
           if let starRating, starRating > 0 {
             HStack(spacing: 3) {
               Image(systemName: "star.fill")
-                .foregroundStyle(Color.dsWarning)
+                .foregroundStyle(Color.dsTextPrimary)
                 .font(.itemDetailPill)
                 .accessibilityHidden(true)
               Text(String(format: "%.1f", starRating))
@@ -1110,7 +1110,7 @@ struct ItemDetailView: View {
               .stroke(Color.dsBorderStrong, lineWidth: 2)
             Circle()
               .trim(from: 0, to: min(1.0, max(0.0, downloadProgress)))
-              .stroke(Color.dsAccent, lineWidth: 2)
+              .stroke(Color.dsProgress, lineWidth: 2)
               .rotationEffect(.degrees(-90))
           }
           .frame(width: 22, height: 22)
@@ -1119,7 +1119,7 @@ struct ItemDetailView: View {
         } else {
           Image(systemName: isDownloaded ? "checkmark" : (isPausedDownload ? "play.fill" : "arrow.down"))
             .font(.title3.weight(.semibold))
-            .foregroundStyle(isDownloaded ? Color.dsAccent : .white)
+            .foregroundStyle(isDownloaded ? Color.dsSuccess : .white)
         }
       }
       .frame(width: 52, height: 52)
@@ -1159,7 +1159,7 @@ struct ItemDetailView: View {
     } label: {
       Image(systemName: isInWatchlist ? "bookmark.fill" : "bookmark")
         .font(.title3.weight(.semibold))
-        .foregroundStyle(isInWatchlist ? Color.dsAccent : .white)
+        .foregroundStyle(isInWatchlist ? Color.dsAccentText : .white)
         .frame(width: 52, height: 52)
     }
     .background(Color.dsSurfaceHigh)
@@ -1669,7 +1669,7 @@ private struct MetadataPill: View {
   }
 }
 
-/// Accent-outlined pill for media quality/format badges (4K, HEVC, 5.1, Atmos-ready).
+/// Outlined pill for media quality/format badges (4K, HEVC, 5.1, Atmos-ready).
 /// Visually distinct from the neutral MetadataPill so format capability reads at a glance.
 private struct QualityBadge: View {
   let text: String
@@ -1681,10 +1681,10 @@ private struct QualityBadge: View {
   var body: some View {
     Text(text)
       .font(Self.font)
-      .foregroundStyle(Color.dsAccent)
+      .foregroundStyle(Color.dsTextPrimary)
       .padding(.horizontal, Self.horizontalPadding)
       .padding(.vertical, Self.verticalPadding)
-      .overlay(Capsule().stroke(Color.dsAccent.opacity(0.6), lineWidth: 1))
+      .overlay(Capsule().stroke(Color.dsBorderStrong, lineWidth: 1))
       .clipShape(Capsule())
   }
 }

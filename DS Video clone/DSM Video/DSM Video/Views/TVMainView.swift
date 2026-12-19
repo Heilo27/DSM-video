@@ -87,12 +87,12 @@ struct TVLoginView: View {
             Spacer()
             VStack(alignment: .leading, spacing: .dsSpaceLG) {
               RoundedRectangle(cornerRadius: .dsRadiusLg, style: .continuous)
-                .fill(Color.dsAccent)
+                .fill(Color.dsTextPrimary)
                 .frame(width: 72, height: 72)
                 .overlay(
                   Image(systemName: "play.fill")
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(Color.dsAccentOn)
+                    .foregroundStyle(Color.dsBackground)
                     .offset(x: 3)
                 )
               Text(AppInfo.displayName)
@@ -957,7 +957,7 @@ private struct TVLandscapeCard: View {
                   .fill(Color.dsBorderStrong)
                   .frame(height: 4)
                 Rectangle()
-                  .fill(Color.dsAccent)
+                  .fill(Color.dsProgress)
                   .frame(width: geo.size.width * frac, height: 4)
               }
             }
@@ -1062,7 +1062,7 @@ private struct TVPortraitCard: View {
             GeometryReader { geo in
               ZStack(alignment: .leading) {
                 Rectangle().fill(Color.dsBorderStrong).frame(height: 4)
-                Rectangle().fill(Color.dsAccent).frame(width: geo.size.width * frac, height: 4)
+                Rectangle().fill(Color.dsProgress).frame(width: geo.size.width * frac, height: 4)
               }
             }
             .frame(height: 4)

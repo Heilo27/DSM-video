@@ -49,12 +49,12 @@ struct TVPairingView: View {
         // Header
         VStack(spacing: .dsSpaceLG) {
           RoundedRectangle(cornerRadius: .dsRadiusLg, style: .continuous)
-            .fill(Color.dsAccent)
+            .fill(Color.dsTextPrimary)
             .frame(width: 64, height: 64)
             .overlay(
               Image(systemName: "iphone.and.arrow.right.inward")
                 .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(Color.dsAccentOn)
+                .foregroundStyle(Color.dsBackground)
             )
             .accessibilityHidden(true)
 
@@ -444,7 +444,7 @@ private struct TVOtherWaysView: View {
                   HStack(spacing: .dsSpaceLG) {
                     Image(systemName: "server.rack")
                       .font(.system(size: 22))
-                      .foregroundStyle(Color.dsAccent)
+                      .foregroundStyle(Color.dsTextSecondary)
                     VStack(alignment: .leading, spacing: .dsSpaceXXS) {
                       Text(server.name)
                         .font(.dsTVLabel)

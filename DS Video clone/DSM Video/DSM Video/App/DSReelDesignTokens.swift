@@ -22,7 +22,8 @@ extension Color {
     // Status / semantic
     static var dsSuccess:       Color { ThemeHolder.shared.current.success }       // watched badge, complete
     static var dsError:         Color { ThemeHolder.shared.current.error }         // error banner
-    static var dsWarning:       Color { ThemeHolder.shared.current.warning }       // star ratings
+    static var dsErrorOnLight:  Color { ThemeHolder.shared.current.errorOnLight }
+    static var dsWarning:       Color { ThemeHolder.shared.current.warning }
 
     // Text
     static var dsTextPrimary:   Color { ThemeHolder.shared.current.textPrimary }
