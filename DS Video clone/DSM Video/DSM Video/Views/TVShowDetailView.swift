@@ -11,9 +11,9 @@ struct TVShowDetailView: View {
 
   var body: some View {
     #if os(tvOS)
-    TVShowDetailSplitView(show: show, library: library,
-                          highlightEpisodeID: highlightEpisodeID,
-                          highlightSeason: highlightSeason)
+    TVShowPageView(show: show, library: library,
+                   highlightEpisodeID: highlightEpisodeID,
+                   highlightSeason: highlightSeason)
     #else
     TVShowDetailScrollView(show: show, library: library,
                            highlightEpisodeID: highlightEpisodeID,
@@ -111,59 +111,71 @@ enum ShowResumeResolver {
   }
 }
 
-// MARK: - tvOS: Cinematic Split-Screen
-
 #if os(tvOS)
-private struct TVShowDetailSplitView: View {
+private struct TVShowPageView: View {
   @Environment(AppState.self) private var appState
   let show: TVShow
   let library: Library
   var highlightEpisodeID: String? = nil
   var highlightSeason: Int? = nil
 
+  fileprivate enum Focus: Hashable {
+    case resume
+    case tab(Int)
+    case card(Int)
+    case fixInfo
+    case retry
+  }
+
+  private struct EpisodeNav: Identifiable, Hashable {
+    let seasonIndex: Int
+    let index: Int
+    var id: String { "\(seasonIndex)-\(index)" }
+  }
+
   @State private var seasons: [TVSeason] = []
   @State private var isLoading = false
-  /// A load asked for while one was running (the ceiling moved mid-load): run again afterwards.
   @State private var reloadRequested = false
   @State private var error: String?
-  // TASK-716: surface the metadata fixer on tvOS (the sheet already existed but was
-  // only reachable from the iOS toolbar).
   @State private var showMetadataFixer = false
   @State private var metadataFixApplied = false
-  // Computed resume point — derived from episode progress after seasons load
-  @State private var resolvedHighlightEpisodeID: String? = nil
-  @State private var resolvedHighlightSeason: Int? = nil
-
-  // The Resume/Play action in the backdrop panel (nil until the scan resolves, or when the
-  // show has no episodes). It owns default focus on this page.
   @State private var resume: ShowResumeTarget?
   @State private var resumeNav: ShowResumeTarget?
-  @FocusState private var resumeFocused: Bool
+  @State private var episodeNav: EpisodeNav?
+  @State private var selectedSeasonIndex: Int?
+  @State private var userChoseSeason = false
+  @State private var episodesBySeason: [Int: [ItemSummary]] = [:]
+  @State private var loadingSeasons: Set<Int> = []
+  @State private var seasonErrors: [Int: String] = [:]
+  @FocusState private var focus: Focus?
   @Namespace private var pageNamespace
 
-  private var effectiveHighlightEpisodeID: String? { highlightEpisodeID ?? resolvedHighlightEpisodeID }
-  private var effectiveHighlightSeason: Int? { highlightSeason ?? resolvedHighlightSeason }
+  private var selectedEpisodes: [ItemSummary]? {
+    selectedSeasonIndex.flatMap { episodesBySeason[$0] }
+  }
+
+  private var entryIndex: Int {
+    guard let seasonIndex = selectedSeasonIndex, let episodes = episodesBySeason[seasonIndex],
+          !episodes.isEmpty else { return 0 }
+    if let id = highlightEpisodeID, let match = episodes.firstIndex(where: { $0.id == id }) {
+      return match
+    }
+    if let resume, resume.seasonIndex == seasonIndex {
+      return min(resume.index, episodes.count - 1)
+    }
+    return 0
+  }
 
   var body: some View {
-    ZStack(alignment: .topLeading) {
-      Color.dsBackground.ignoresSafeArea()
-
-      GeometryReader { geo in
-        HStack(spacing: 0) {
-          // LEFT: Backdrop / poster panel — 55% width
-          backdropPanel
-            .frame(width: geo.size.width * 0.55)
-            .ignoresSafeArea(edges: .leading)
-
-          // RIGHT: Info + episodes — 45% width
-          infoPanel
-            .frame(width: geo.size.width * 0.45)
-            .focusSection()
-        }
-      }
+    ZStack {
+      backdrop
+      content
     }
     .focusScope(pageNamespace)
     .task { await load() }
+    .task(id: selectedSeasonIndex) {
+      if let index = selectedSeasonIndex { await loadEpisodes(seasonIndex: index) }
+    }
     .onChange(of: appState.profileContentVersion) { reloadForNewCeiling() }
     .navigationDestination(item: $resumeNav) { target in
       TVEpisodeDetailView(
@@ -176,108 +188,61 @@ private struct TVShowDetailSplitView: View {
         autoPlay: true
       )
     }
+    .navigationDestination(item: $episodeNav) { nav in
+      if let episodes = episodesBySeason[nav.seasonIndex], episodes.indices.contains(nav.index) {
+        TVEpisodeDetailView(
+          episodes: episodes,
+          initialIndex: nav.index,
+          show: show,
+          library: library,
+          allSeasons: seasons,
+          currentSeasonIndex: nav.seasonIndex,
+          autoPlay: episodes[nav.index].id == highlightEpisodeID
+        )
+      }
+    }
+    .fullScreenCover(isPresented: $showMetadataFixer, onDismiss: {
+      let shouldReload = metadataFixApplied
+      metadataFixApplied = false
+      if shouldReload {
+        resetForReload()
+        Task { await load() }
+      }
+    }) {
+      TVShowMetadataFixerSheet(showId: show.id, initialQuery: show.title, onApplied: {
+        metadataFixApplied = true
+      })
+      .environment(appState)
+    }
   }
 
-  // MARK: Backdrop Panel
-
-  @ViewBuilder
-  private var backdropPanel: some View {
-    ZStack(alignment: .bottomLeading) {
-      // Background art. It is an OVERLAY on a flexible clear base, never a sized child: a
-      // `scaledToFill()` image reports its fill size (taller than the panel for a 2:3
-      // poster), and as a ZStack child that size grew the ZStack, then the HStack, past the
-      // screen. That pushed the bottom-left title and year off the bottom edge and shifted
-      // the episode list down with it. As an overlay it is proposed the panel's size and
-      // cannot size it (TASK-1059).
+  private var backdrop: some View {
+    ZStack {
+      Color.dsBackground
       Color.clear
         .overlay(alignment: .top) { backdropArt }
         .clipped()
-        .accessibilityHidden(true)
-
-      // Right-edge gradient fade into the info panel
-      HStack(spacing: 0) {
-        Spacer()
-        LinearGradient(
-          colors: [.clear, Color.dsBackground],
-          startPoint: .leading,
-          endPoint: .trailing
-        )
-        .frame(width: 200)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-      // Bottom gradient
       LinearGradient(
         stops: [
-          .init(color: .clear, location: 0.0),
-          .init(color: Color.dsBackground.opacity(0.5), location: 0.6),
-          .init(color: Color.dsBackground, location: 1.0)
+          .init(color: Color.dsBackground.opacity(0.85), location: 0),
+          .init(color: Color.dsBackground.opacity(0.45), location: 0.5),
+          .init(color: Color.dsBackground.opacity(0.05), location: 1)
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+      )
+      LinearGradient(
+        stops: [
+          .init(color: Color.clear, location: 0.25),
+          .init(color: Color.dsBackground.opacity(0.55), location: 0.6),
+          .init(color: Color.dsBackground.opacity(0.9), location: 1)
         ],
         startPoint: .top,
         endPoint: .bottom
       )
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-      // Show title & meta overlaid bottom-left, with the Resume/Play action under them
-      VStack(alignment: .leading, spacing: .dsSpaceXL) {
-        VStack(alignment: .leading, spacing: .dsSpaceSM) {
-          Text(show.title)
-            .font(.dsTVLargeTitle)
-            .foregroundStyle(.white)
-            .lineLimit(2)
-            .shadow(color: .black.opacity(0.6), radius: 4, x: 0, y: 2)
-
-          HStack(spacing: .dsSpaceMD) {
-            if let year = show.year {
-              Text(String(year))
-                .font(.dsTVBody)
-                .foregroundStyle(Color.dsTextSecondary)
-            }
-            if show.year != nil {
-              Circle()
-                .fill(Color.dsTextMuted)
-                .frame(width: 4, height: 4)
-                .accessibilityHidden(true)
-            }
-            if let sc = show.seasonCount {
-              Text("\(sc) season\(sc == 1 ? "" : "s")")
-                .font(.dsTVBody)
-                .foregroundStyle(Color.dsTextSecondary)
-            }
-          }
-        }
-        .accessibilityElement(children: .combine)
-
-        resumeButton
-      }
-      .padding(.leading, .dsSpaceTitleSafe)
-      .padding(.bottom, .dsSpaceTitleSafe)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  /// Resume the in-progress episode, else Play the next unwatched one, else Play S1·E1.
-  /// The pick is `ShowResumeResolver`; this is only the presentation.
-  @ViewBuilder
-  private var resumeButton: some View {
-    if let resume {
-      Button {
-        resumeNav = resume
-      } label: {
-        HStack(spacing: .dsSpaceSM) {
-          Image(systemName: resume.isResume ? "play.fill" : "play.circle.fill")
-          Text(resume.label)
-        }
-        .minimumScaleFactor(0.7)
-        .lineLimit(1)
-      }
-      .dsPrimaryButton(minWidth: 260)
-      .focusEffectDisabled()
-      .focused($resumeFocused)
-      .prefersDefaultFocus(in: pageNamespace)
-      .accessibilityLabel(resume.label)
-      .accessibilityHint(resume.isResume ? "Resumes the episode where you left off" : "Plays the next episode")
-    }
+    .ignoresSafeArea()
+    .accessibilityHidden(true)
   }
 
   @ViewBuilder
@@ -299,123 +264,250 @@ private struct TVShowDetailSplitView: View {
         startPoint: .topTrailing,
         endPoint: .bottomLeading
       )
-      .overlay(
-        Image(systemName: "tv.fill")
-          .font(.system(size: 80))
-          .foregroundStyle(.white.opacity(0.12))
-          .accessibilityHidden(true)
-      )
     }
   }
 
-  // MARK: Info + Episodes Panel
-
-  @ViewBuilder
-  private var infoPanel: some View {
-    ScrollView(.vertical, showsIndicators: false) {
-      VStack(alignment: .leading, spacing: 0) {
-        // Header spacer so content starts midscreen
-        Spacer().frame(height: 80)
-
-        if isLoading && seasons.isEmpty {
-          HStack {
-            Spacer()
-            ProgressView().tint(.white).scaleEffect(1.5).padding(.top, .dsSpaceColossal)
-            Spacer()
-          }
-        } else if let error {
-          ErrorRetryView(title: "Couldn't load seasons", message: error) {
-            Task { await load() }
-          }
-          .padding(.top, .dsSpaceTitleSafe)
-        } else if seasons.isEmpty {
-          // The seasons endpoint returns 200 {seasons: []} (not an error) when a show
-          // folder can't be resolved — e.g. a stale Continue Watching / Just Added entry
-          // whose folder was renamed or removed. Show an explicit empty state instead of
-          // a blank page (TASK-732).
-          // TASK-792: the empty branch must expose a focusable action, otherwise the
-          // tvOS focus engine lands nowhere and the user can only escape via Menu.
-          VStack(spacing: .dsSpaceXXL) {
-            DSContentUnavailable(
-            title: "No Episodes Found",
-            systemImage: "tv.slash",
-            description: "This show's episodes couldn't be found on the server. They may have been moved or removed."
-          )
-            .foregroundStyle(.white)
-
-            HStack(spacing: .dsSpaceXL) {
-              Button {
-                Task { await load() }
-              } label: {
-                Label("Retry", systemImage: "arrow.clockwise")
-                  .font(.dsTVLabel)
-              }
-              .buttonStyle(.bordered)
-
-              Button {
-                showMetadataFixer = true
-              } label: {
-                Label("Fix Metadata", systemImage: "magnifyingglass")
-                  .font(.dsTVLabel)
-              }
-              .buttonStyle(.bordered)
-              .accessibilityHint("Search and correct this show's metadata")
-            }
-          }
-          .padding(.top, .dsSpaceTitleSafe)
-        } else {
-          // Keyed on position: two folders merged into one show can both report a
-          // "Season 1", and keying on seasonNumber would render only one of them.
-          ForEach(seasons.identified) { seasonItem in
-            let season = seasonItem.value
-            TVSeasonSection(show: show, season: season, library: library,
-                            allSeasons: seasons,
-                            highlightEpisodeID: effectiveHighlightEpisodeID,
-                            highlightSeason: effectiveHighlightSeason)
-          }
+  private var content: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Spacer(minLength: 0)
+      if isLoading && seasons.isEmpty {
+        HStack {
+          Spacer()
+          ProgressView().scaleEffect(1.5)
+          Spacer()
         }
-
-        // TASK-716: Fix Metadata entry (matches the iOS toolbar action).
-        if !seasons.isEmpty {
-          Button {
-            showMetadataFixer = true
-          } label: {
-            Label("Fix Metadata", systemImage: "magnifyingglass")
-              .font(.dsTVLabel)
-          }
-          .buttonStyle(.bordered)
-          .padding(.top, .dsSpaceXXXL)
-          .accessibilityHint("Search and correct this show's metadata")
+        .padding(.bottom, .dsSpaceColossal)
+      } else if let error {
+        ErrorRetryView(title: "Couldn't load seasons", message: error) {
+          Task { await load() }
         }
-
-        Spacer(minLength: 80)
+        .frame(maxWidth: .infinity)
+      } else if seasons.isEmpty {
+        emptyState
+      } else {
+        pageBody
       }
     }
-    .padding(.leading, .dsSpaceHuge)
-    .padding(.trailing, .dsSpaceTitleSafe)
-    .sheet(isPresented: $showMetadataFixer, onDismiss: {
-      let shouldReload = metadataFixApplied
-      metadataFixApplied = false
-      if shouldReload { Task { await load() } }
-    }) {
-      TVShowMetadataFixerSheet(showId: show.id, initialQuery: show.title, onApplied: {
-        metadataFixApplied = true
-      })
-      .environment(appState)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+  }
+
+  private var emptyState: some View {
+    VStack(spacing: .dsSpaceXXL) {
+      DSContentUnavailable(
+        title: "No Episodes Found",
+        systemImage: "tv.slash",
+        description: "This show's episodes couldn't be found on the server. They may have been moved or removed."
+      )
+      HStack(spacing: .dsSpaceXL) {
+        Button {
+          Task { await load() }
+        } label: {
+          Label("Retry", systemImage: "arrow.clockwise")
+        }
+        .dsTVControl()
+        .focused($focus, equals: .retry)
+        .prefersDefaultFocus(in: pageNamespace)
+
+        fixInfoButton
+      }
+    }
+    .frame(maxWidth: .infinity)
+  }
+
+  private var pageBody: some View {
+    VStack(alignment: .leading, spacing: .dsSpaceXL) {
+      header
+      resumeSlot
+      if seasons.count > 1 { seasonTabs }
+      shelf
+      fixInfoButton
     }
   }
 
-  /// The active profile's age ceiling moved while this page stayed open (FR-262, AC-002-43).
-  /// The seasons, the episode counts and the resume target were all read under the old ceiling.
-  /// They go at once and are asked for again; the season sections below are rebuilt from the new
-  /// list and fetch their own episodes. Not left to the show-level 403: a show that is still
-  /// allowed can hold episodes that are not.
-  private func reloadForNewCeiling() {
+  private var header: some View {
+    VStack(alignment: .leading, spacing: .dsSpaceSM) {
+      Text(show.title)
+        .font(.dsTVLargeTitle)
+        .foregroundStyle(Color.dsTextPrimary)
+        .lineLimit(2)
+
+      HStack(spacing: .dsSpaceMD) {
+        if let year = show.year {
+          Text(String(year))
+        }
+        if show.year != nil, show.seasonCount != nil {
+          Circle()
+            .fill(Color.dsTextMuted)
+            .frame(width: 4, height: 4)
+            .accessibilityHidden(true)
+        }
+        if let count = show.seasonCount {
+          Text("\(count) season\(count == 1 ? "" : "s")")
+        }
+      }
+      .font(.dsTVBody)
+      .foregroundStyle(Color.dsTextSecondary)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private var resumeSlot: some View {
+    ZStack(alignment: .leading) {
+      Color.clear.frame(width: 1, height: DSTVFocusLook.controlHeight)
+      if let resume {
+        Button {
+          resumeNav = resume
+        } label: {
+          HStack(spacing: .dsSpaceSM) {
+            Image(systemName: resume.isResume ? "play.fill" : "play.circle.fill")
+            Text(resume.label)
+          }
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        }
+        .dsPrimaryButton(minWidth: 260)
+        .focusEffectDisabled()
+        .focused($focus, equals: .resume)
+        .prefersDefaultFocus(in: pageNamespace)
+        .onMoveCommand { direction in
+          if direction == .down, selectedEpisodes != nil { focus = .card(entryIndex) }
+        }
+        .accessibilityIdentifier(A11y.ShowPage.resumeButton)
+        .accessibilityLabel(resume.label)
+        .accessibilityHint(resume.isResume ? "Resumes the episode where you left off" : "Plays the next episode")
+      }
+    }
+  }
+
+  private var seasonTabs: some View {
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: .dsSpaceMD) {
+          ForEach(seasons.identified) { item in
+            let selected = item.id == selectedSeasonIndex
+            Button {
+              selectSeason(item.id)
+            } label: {
+              VStack(spacing: 6) {
+                Text("Season \(item.value.seasonNumber)")
+                Capsule()
+                  .fill(selected ? Color.dsAccent : Color.clear)
+                  .frame(width: 36, height: 4)
+              }
+            }
+            .dsTVControl()
+            .focused($focus, equals: .tab(item.id))
+            .id(item.id)
+            .accessibilityIdentifier(A11y.ShowPage.seasonTab(item.id))
+            .accessibilityLabel("Season \(item.value.seasonNumber), \(item.value.episodeCount) episode\(item.value.episodeCount == 1 ? "" : "s")")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+          }
+        }
+        .padding(.vertical, DSTVFocusLook.focusHeadroom / 2)
+      }
+      .scrollClipDisabled()
+      .onChange(of: selectedSeasonIndex) { _, index in
+        if let index { proxy.scrollTo(index) }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var shelf: some View {
+    if let seasonIndex = selectedSeasonIndex {
+      Group {
+        if let episodes = episodesBySeason[seasonIndex] {
+          if episodes.isEmpty {
+            shelfMessage("No episodes in this season.", retry: false)
+          } else {
+            TVShowEpisodeShelf(
+              episodes: episodes,
+              entryIndex: entryIndex,
+              focus: $focus,
+              shelfOwnsFocus: { if case .card = focus { return true } else { return false } }(),
+              resumeHasFocus: focus == .resume,
+              open: { index in episodeNav = EpisodeNav(seasonIndex: seasonIndex, index: index) }
+            )
+            .id(seasonIndex)
+          }
+        } else if let message = seasonErrors[seasonIndex] {
+          shelfMessage(message, retry: true)
+        } else {
+          HStack {
+            Spacer()
+            ProgressView().scaleEffect(1.5)
+            Spacer()
+          }
+          .frame(height: TVShowEpisodeShelf.height)
+        }
+      }
+    } else {
+      Color.clear.frame(height: TVShowEpisodeShelf.height)
+    }
+  }
+
+  private func shelfMessage(_ text: String, retry: Bool) -> some View {
+    HStack(spacing: .dsSpaceXL) {
+      Text(text)
+        .font(.dsTVBody)
+        .foregroundStyle(Color.dsTextSecondary)
+      if retry {
+        Button {
+          if let index = selectedSeasonIndex { Task { await loadEpisodes(seasonIndex: index) } }
+        } label: {
+          Label("Retry", systemImage: "arrow.clockwise")
+        }
+        .dsTVControl()
+        .focused($focus, equals: .retry)
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: TVShowEpisodeShelf.height, alignment: .leading)
+  }
+
+  private var fixInfoButton: some View {
+    Button {
+      showMetadataFixer = true
+    } label: {
+      Label("Fix Show Info", systemImage: "magnifyingglass")
+    }
+    .dsTVControl()
+    .focused($focus, equals: .fixInfo)
+    .accessibilityIdentifier(A11y.ShowPage.fixInfoButton)
+    .accessibilityHint("Search and correct this show's title, year and artwork")
+  }
+
+  private func selectSeason(_ index: Int) {
+    guard seasons.indices.contains(index) else { return }
+    userChoseSeason = true
+    SeasonExpansionStore.setOnly(season: seasons[index].seasonNumber, showID: show.id)
+    selectedSeasonIndex = index
+  }
+
+  private func chooseInitialSeason() {
+    guard selectedSeasonIndex == nil, !seasons.isEmpty else { return }
+    if let wanted = highlightSeason,
+       let match = seasons.firstIndex(where: { $0.seasonNumber == wanted }) {
+      selectedSeasonIndex = match
+    } else if let stored = SeasonExpansionStore.storedSelection(showID: show.id),
+              let match = seasons.firstIndex(where: { stored.contains($0.seasonNumber) }) {
+      selectedSeasonIndex = match
+    } else {
+      selectedSeasonIndex = seasons.indices.min { seasons[$0].seasonNumber < seasons[$1].seasonNumber }
+    }
+  }
+
+  private func resetForReload() {
     seasons = []
     resume = nil
-    resolvedHighlightEpisodeID = nil
-    resolvedHighlightSeason = nil
+    episodesBySeason = [:]
+    seasonErrors = [:]
+    selectedSeasonIndex = nil
+    userChoseSeason = false
     error = nil
+  }
+
+  private func reloadForNewCeiling() {
+    resetForReload()
     if isLoading { reloadRequested = true } else { Task { await load() } }
   }
 
@@ -423,13 +515,12 @@ private struct TVShowDetailSplitView: View {
     guard !isLoading else { return }
     if appState.isDemoMode {
       seasons = DemoData.seasons(for: show.id)
+      chooseInitialSeason()
       await resolveResumePoint()
       return
     }
     isLoading = true
     defer { isLoading = false }
-    // A ceiling change during the fetch means its answer was read under the previous profile
-    // header: it is dropped and the fetch runs again.
     repeat {
       reloadRequested = false
       await loadOnce()
@@ -443,398 +534,214 @@ private struct TVShowDetailSplitView: View {
       guard version == appState.profileContentVersion else { reloadRequested = true; return }
       seasons = resp.seasons
       error = nil
+      chooseInitialSeason()
       await resolveResumePoint()
     } catch {
       guard version == appState.profileContentVersion else { reloadRequested = true; return }
-      // Classify the failure so session/offline state stays accurate (see ItemDetailView.load).
       appState.handleConnectionFailure(error)
       let msg = (error as? APIError)?.userMessage ?? "Unknown error."
       if seasons.isEmpty { self.error = msg }
     }
   }
 
-  // Resume point for the Resume/Play button and the episode-list highlight. The scan and the
-  // pick are `ShowResumeResolver` (shared with the iOS show page; FRD-001 FR-016 thresholds
-  // live in PlaybackProgress). The scan runs even when a highlight was passed in, because the
-  // button needs the target's episode list; the passed-in highlight still wins for the list.
   private func resolveResumePoint() async {
     let version = appState.profileContentVersion
     guard let target = await ShowResumeResolver.resolve(
         show: show, library: library, seasons: seasons, appState: appState) else { return }
-    // The scan read episodes under the previous ceiling; the reload that follows replaces it.
     guard version == appState.profileContentVersion else { return }
     resume = target
-    if highlightEpisodeID == nil, highlightSeason == nil {
-      resolvedHighlightEpisodeID = target.episodes[target.index].id
-      resolvedHighlightSeason = target.seasonNumber
+    if episodesBySeason[target.seasonIndex] == nil {
+      episodesBySeason[target.seasonIndex] = target.episodes
     }
-    // The button appears after the episode list has already claimed focus; hand it back.
-    resumeFocused = true
+    if !userChoseSeason, highlightSeason == nil,
+       SeasonExpansionStore.storedSelection(showID: show.id) == nil {
+      selectedSeasonIndex = target.seasonIndex
+    }
+    if !userChoseSeason { focus = .resume }
+  }
+
+  private func loadEpisodes(seasonIndex: Int) async {
+    guard seasons.indices.contains(seasonIndex), episodesBySeason[seasonIndex] == nil else { return }
+    let number = seasons[seasonIndex].seasonNumber
+    if appState.isDemoMode {
+      episodesBySeason[seasonIndex] = DemoData.episodes(for: show.id, season: number)
+      return
+    }
+    guard !loadingSeasons.contains(seasonIndex) else { return }
+    seasonErrors[seasonIndex] = nil
+    loadingSeasons.insert(seasonIndex)
+    defer { loadingSeasons.remove(seasonIndex) }
+    var again = true
+    while again && !Task.isCancelled {
+      again = false
+      let version = appState.profileContentVersion
+      do {
+        let resp = try await appState.api.tvShowEpisodes(
+          showId: show.id, season: number, libraryId: library.id)
+        guard version == appState.profileContentVersion else { again = true; continue }
+        episodesBySeason[seasonIndex] = resp.items
+      } catch is CancellationError {
+        return
+      } catch {
+        let nsErr = error as NSError
+        if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled { return }
+        guard version == appState.profileContentVersion else { again = true; continue }
+        appState.handleConnectionFailure(error)
+        seasonErrors[seasonIndex] = (error as? APIError)?.userMessage ?? "Failed to load episodes."
+      }
+    }
   }
 }
 
-// MARK: - tvOS Season Section
+private struct TVShowEpisodeShelf: View {
+  let episodes: [ItemSummary]
+  let entryIndex: Int
+  var focus: FocusState<TVShowPageView.Focus?>.Binding
+  let shelfOwnsFocus: Bool
+  let resumeHasFocus: Bool
+  let open: (Int) -> Void
 
-private struct TVSeasonSection: View {
+  static let height: CGFloat = TVShowEpisodeCard.height + DSTVFocusLook.focusHeadroom * 2
+
+  private struct ScrollTarget: Hashable {
+    let count: Int
+    let entry: Int
+  }
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        LazyHStack(spacing: .dsSpaceXL) {
+          ForEach(episodes.identified) { item in
+            Button {
+              open(item.id)
+            } label: {
+              TVShowEpisodeCard(episode: item.value, fallbackNumber: item.id + 1)
+            }
+            .dsTVCard()
+            .focused(focus, equals: .card(item.id))
+            .id(item.id)
+            .accessibilityIdentifier(A11y.ShowPage.episodeCard(item.id))
+            .accessibilityLabel(TVShowEpisodeCard.accessibilityLabel(for: item.value, fallbackNumber: item.id + 1))
+          }
+        }
+        .padding(.vertical, DSTVFocusLook.focusHeadroom)
+      }
+      .scrollClipDisabled()
+      .frame(height: Self.height)
+      .task(id: ScrollTarget(count: episodes.count, entry: entryIndex)) {
+        if !shelfOwnsFocus { proxy.scrollTo(entryIndex, anchor: .leading) }
+      }
+      .onChange(of: resumeHasFocus) { _, hasFocus in
+        if hasFocus { proxy.scrollTo(entryIndex, anchor: .leading) }
+      }
+    }
+  }
+}
+
+private struct TVShowEpisodeCard: View {
   @Environment(AppState.self) private var appState
-  let show: TVShow
-  let season: TVSeason
-  let library: Library
-  let allSeasons: [TVSeason]
-  var highlightEpisodeID: String? = nil
-  var highlightSeason: Int? = nil
+  let episode: ItemSummary
+  let fallbackNumber: Int
 
-  @State private var episodes: [ItemSummary] = []
-  @State private var isLoading = false
-  /// A load asked for while one was running (the ceiling moved mid-load): run again afterwards.
-  @State private var reloadRequested = false
-  /// Drives the season header's focus highlight — `dsPlainButton()` provides none.
-  @FocusState private var isHeaderFocused: Bool
-  /// Set once the user has focused an episode inside this section. Latches deliberately:
-  /// a late async resolve must never collapse a section the user has entered, and focus
-  /// briefly reads as unfocused while moving between rows.
-  @State private var hasFocusInside = false
-  // Default collapsed — only open if this season contains the highlighted episode
-  @State private var isExpanded: Bool
-  @State private var error: String?
+  static let width: CGFloat = 400
+  static let artHeight: CGFloat = 225
+  static let textHeight: CGFloat = 96
+  static let height: CGFloat = artHeight + textHeight
 
-  init(show: TVShow, season: TVSeason, library: Library, allSeasons: [TVSeason],
-       highlightEpisodeID: String? = nil, highlightSeason: Int? = nil) {
-    self.show = show
-    self.season = season
-    self.library = library
-    self.allSeasons = allSeasons
-    self.highlightEpisodeID = highlightEpisodeID
-    self.highlightSeason = highlightSeason
-    // Expansion comes from SeasonExpansionStore — the user's remembered choice when they
-    // have made one, the default rule otherwise. Shared with iOS so the two cannot drift
-    // apart again (the iOS copy of this rule once expanded EVERY season, firing one
-    // request per season on a long show).
-    self._isExpanded = State(initialValue: SeasonExpansionStore.isExpanded(
-      season: season.seasonNumber,
-      showID: show.id,
-      allSeasons: allSeasons.map(\.seasonNumber),
-      highlightSeason: highlightSeason))
+  private var number: Int { episode.episodeNumber ?? fallbackNumber }
+  private var indicator: PlaybackProgress.CardIndicator {
+    PlaybackProgress.cardIndicator(for: episode.progress)
+  }
+
+  static func accessibilityLabel(for episode: ItemSummary, fallbackNumber: Int) -> String {
+    var parts = ["Episode \(episode.episodeNumber ?? fallbackNumber)", episode.title]
+    if let seconds = episode.durationSeconds, seconds > 0 { parts.append(formatDuration(seconds)) }
+    switch PlaybackProgress.cardIndicator(for: episode.progress) {
+    case .watchedBadge: parts.append("Watched")
+    case .bar(let fraction): parts.append("\(Int(fraction * 100)) percent watched")
+    case .none: break
+    }
+    return parts.joined(separator: ", ")
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // Season header
-      Button {
-        withAnimation(.easeInOut(duration: 0.2)) {
-          isExpanded.toggle()
-        }
-        // Persist the choice. An expansion the user made explicitly should outlive the
-        // screen — previously every visit re-derived it, so watching season 6 meant
-        // collapsing 1-5 and expanding 6 again on every single visit.
-        SeasonExpansionStore.setExpanded(isExpanded,
-                                         season: season.seasonNumber,
-                                         showID: show.id,
-                                         allSeasons: allSeasons.map(\.seasonNumber),
-                                         highlightSeason: highlightSeason)
-      } label: {
-        HStack(spacing: .dsSpaceMD) {
-          Text("Season \(season.seasonNumber)")
-            .font(.dsTVHeadline)
-            .foregroundStyle(.white)
-
-          Spacer()
-
-          Text("\(season.episodeCount) ep\(season.episodeCount == 1 ? "" : "s")")
-            .font(.dsTVCaption)
-            .foregroundStyle(Color.dsTextSecondary)
-
-          Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Color.dsTextSecondary)
-            .accessibilityHidden(true)
-        }
-        .padding(.vertical, .dsSpaceXL)
-        .padding(.horizontal, .dsSpaceMD)
-        // TASK-710: guarantee a tall, full-width hit/focus region so the d-pad reliably
-        // lands on the season header rather than skipping past a thin frame.
-        .frame(minHeight: 60)
-        .background(
-          RoundedRectangle(cornerRadius: .dsRadiusSm)
-            .fill(isHeaderFocused ? Color.dsFocusFill : Color.clear)
-        )
-        .contentShape(Rectangle())
-      }
-      // dsPlainButton() draws no system focus chrome, so the dsFocusFill above is the
-      // only highlight (without one the header focused INVISIBLY — the user couldn't tell
-      // whether Select would collapse the season or open the first episode). Matches
-      // TVEpisodeNavRow, which sits directly beneath it.
-      .dsPlainButton()
-      .focused($isHeaderFocused)
-      .accessibilityLabel("Season \(season.seasonNumber), \(season.episodeCount) episode\(season.episodeCount == 1 ? "" : "s"), \(isExpanded ? "expanded" : "collapsed")")
-
-      Rectangle()
-        .fill(Color.dsBorderSubtle)
-        .frame(height: 1)
-
-      if isExpanded {
-        if isLoading && episodes.isEmpty {
-          HStack {
-            Spacer()
-            ProgressView().tint(.white).padding(.vertical, .dsSpaceXXL)
-            Spacer()
-          }
-        } else {
-          if let error, episodes.isEmpty {
-            HStack {
-              Text(error)
-                .font(.dsTVCaption)
-                .foregroundStyle(Color.dsTextMuted)
-              Spacer()
-              Button("Retry") { Task { await load() } }
-                .font(.dsTVCaption)
-                .foregroundStyle(Color.dsAccent)
-            }
-            .padding(.horizontal, 0)
-            .padding(.vertical, .dsSpaceXL)
-          }
-          let seasonIdx = allSeasons.firstIndex(where: { $0.seasonNumber == season.seasonNumber }) ?? 0
-          // Keyed on position, not ep.id. Two rows sharing an id silently HIDE an
-          // episode — the same class that removed whole shows from the grid, one level
-          // down and harder to notice because nobody counts episodes.
-          ForEach(Array(episodes.enumerated()), id: \.offset) { index, ep in
-            TVEpisodeNavRow(
-              ep: ep,
-              isHighlighted: ep.id == highlightEpisodeID,
-              destination: TVEpisodeDetailView(
-                episodes: episodes,
-                initialIndex: index,
-                show: show,
-                library: library,
-                allSeasons: allSeasons,
-                currentSeasonIndex: seasonIdx,
-                autoPlay: ep.id == highlightEpisodeID
-              ),
-              onFocusChange: { focused in
-                if focused { hasFocusInside = true }
-              }
-            )
-
-            Rectangle()
-              .fill(Color.dsBorderSubtle)
-              .frame(height: 1)
-          }
-        }
-      }
-    }
-    .focusSection()
-    .task { await load() }
-    // FR-262: the episodes were read under the previous ceiling.
-    .onChange(of: appState.profileContentVersion) {
-      episodes = []
-      error = nil
-      if isLoading { reloadRequested = true } else { Task { await load() } }
-    }
-    // TASK-704: fetch episodes the moment a section expands (the .task load() above
-    // no-ops while collapsed). Covers both user taps and the resume-season auto-expand.
-    .onChange(of: isExpanded) { _, expanded in
-      if expanded { Task { await load() } }
-    }
-    // TASK-659: React to async-resolved highlightSeason. The @State initializer runs
-    // before resolveResumePoint completes, so the initial isExpanded value is always
-    // false for the resume season. This onChange fires when the parent's
-    // effectiveHighlightSeason updates after the async resolve, expands the correct
-    // season, and collapses the lowest-season fallback that was opened by default.
-    .onChange(of: highlightSeason) { _, newHighlight in
-      // A remembered choice outranks the resume-point correction entirely.
-      //
-      // This handler exists to fix up the DEFAULT after resolveResumePoint lands async. If
-      // the user has expanded or collapsed seasons on this show themselves, there is no
-      // default left to fix — re-deriving here would silently undo their choice a second
-      // or two after they made it, which is the exact behaviour that made season handling
-      // feel broken.
-      if SeasonExpansionStore.storedSelection(showID: show.id) != nil { return }
-      withAnimation(.easeInOut(duration: 0.2)) {
-        if newHighlight == season.seasonNumber {
-          isExpanded = true
-        } else if newHighlight != nil {
-          // A specific season has been resolved — collapse any section that was
-          // opened only as a placeholder (the lowest-season default).
-          //
-          // ...unless the user is already IN this section. resolveResumePoint runs
-          // async (up to 5 sequential season fetches), so it can land seconds after the
-          // user started moving down the auto-expanded season's episodes — collapsing it
-          // destroyed the focused row out from under them with nothing to restore to.
-          // Their position wins over a late placeholder correction.
-          if !hasFocusInside {
-            isExpanded = false
-          }
-        }
-      }
-    }
-  }
-
-  private func load() async {
-    guard !isLoading else { return }
-    // TASK-704/667: only fetch episodes for an expanded section. Previously every
-    // season section fired its episode request on appear, so opening an 8-season
-    // show launched 8 concurrent calls the user mostly never saw. Collapsed sections
-    // now defer their fetch until expanded (loadIfNeeded on isExpanded change).
-    guard isExpanded, episodes.isEmpty else { return }
-    if appState.isDemoMode {
-      episodes = DemoData.episodes(for: show.id, season: season.seasonNumber)
-      return
-    }
-    error = nil
-    isLoading = true
-    defer { isLoading = false }
-    repeat {
-      reloadRequested = false
-      await loadOnce()
-    } while reloadRequested && !Task.isCancelled
-  }
-
-  private func loadOnce() async {
-    // An answer read under an earlier ceiling is dropped; the repeat replaces it.
-    let version = appState.profileContentVersion
-    do {
-      let resp = try await appState.api.tvShowEpisodes(
-        showId: show.id, season: season.seasonNumber, libraryId: library.id)
-      guard version == appState.profileContentVersion else { reloadRequested = true; return }
-      episodes = resp.items
-    } catch is CancellationError {
-      self.error = nil
-    } catch {
-      let nsErr = error as NSError
-      if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled { return }
-      guard version == appState.profileContentVersion else { reloadRequested = true; return }
-      appState.handleConnectionFailure(error)
-      self.error = (error as? APIError)?.userMessage ?? "Failed to load episodes."
-    }
-  }
-}
-
-// MARK: - tvOS Episode Nav Row (plain button style to prevent focus-scale clipping)
-
-private struct TVEpisodeNavRow<Destination: View>: View {
-  let ep: ItemSummary
-  let isHighlighted: Bool
-  let destination: Destination
-  /// Reports focus up to the owning season section, which must not collapse itself while
-  /// the user is inside it (see the highlightSeason onChange).
-  var onFocusChange: ((Bool) -> Void)? = nil
-  @FocusState private var isFocused: Bool
-
-  var body: some View {
-    NavigationLink {
-      destination
-    } label: {
-      TVEpisodeRow(ep: ep, isHighlighted: isHighlighted)
-        .background(
-          RoundedRectangle(cornerRadius: .dsRadiusMd, style: .continuous)
-            .fill(isFocused ? Color.dsFocusFill : Color.clear)
-        )
-    }
-    .dsPlainButton()
-    .focused($isFocused)
-    .onChange(of: isFocused) { _, focused in onFocusChange?(focused) }
-  }
-}
-
-// MARK: - tvOS Episode Row
-
-private struct TVEpisodeRow: View {
-  @Environment(AppState.self) private var appState
-  let ep: ItemSummary
-  var isHighlighted: Bool = false
-
-  var body: some View {
-    HStack(spacing: .dsSpaceXL) {
-      // Episode number badge
-      Text(ep.episodeNumber.map { "E\($0)" } ?? "–")
-        .font(.dsTVCaptionEmphasis.monospacedDigit())
-        .foregroundStyle(Color.dsTextMuted)
-        .frame(width: 40, alignment: .center)
-        .accessibilityHidden(true)
-
-      // Thumbnail (16:9 landscape)
-      ZStack {
-        RoundedRectangle(cornerRadius: .dsRadiusSm, style: .continuous)
-          .fill(Color.dsSurfaceHigh)
-          .frame(width: 120, height: 68)
-
-        if appState.isDemoMode, let assetName = DemoData.posterAssetNames[ep.id] {
-          Image(assetName)
-            .resizable()
-            .scaledToFill()
-            .frame(width: 120, height: 68, alignment: .top)
-            .clipShape(RoundedRectangle(cornerRadius: .dsRadiusSm, style: .continuous))
-        } else if let posterID = ep.posterImageId {
-          AuthenticatedImage(
-            url: appState.api.imageURL(id: posterID, width: 240),
-            token: appState.sessionToken,
-            usesTunnelCookie: appState.api.usesTunnelCookie
-          )
-          .scaledToFill()
-          .frame(width: 120, height: 68, alignment: .top)
-          .clipShape(RoundedRectangle(cornerRadius: .dsRadiusSm, style: .continuous))
-        } else {
-          Image(systemName: "play.fill")
-            .font(.system(size: 20))
-            .foregroundStyle(.white.opacity(0.3))
-        }
-      }
-
-      // Title + duration
+      art
       VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: .dsSpaceSM) {
-          Text(ep.title)
-            .font(.dsTVLabel)
-            .foregroundStyle(.white)
-            .lineLimit(2)
-          if isHighlighted {
-            Image(systemName: "play.circle.fill")
-              .font(.system(size: 18))
-              .foregroundStyle(Color.dsAccent)
-              .accessibilityLabel("Resume here")
-          }
-        }
-
-        if let dur = ep.durationSeconds, dur > 0 {
-          Text(formatDuration(dur))
+        Text(episode.title)
+          .font(.dsTVLabel)
+          .foregroundStyle(Color.dsTextPrimary)
+          .lineLimit(1)
+        if let seconds = episode.durationSeconds, seconds > 0 {
+          Text(formatDuration(seconds))
             .font(.dsTVCaption)
             .foregroundStyle(Color.dsTextSecondary)
         }
       }
-
-      Spacer()
-
-      // Progress indicator (tvOS)
-      // One rule for every progress indicator (FR-020): PlaybackProgress.cardIndicator.
-      switch PlaybackProgress.cardIndicator(for: ep.progress) {
-      case .none:
-        EmptyView()
-      case .watchedBadge:
-        Circle()
-          .fill(Color.dsSuccess)
-          .frame(width: 32, height: 32)
-          .overlay(
-            Image(systemName: "checkmark")
-              .font(.system(size: 14, weight: .bold))
-              .foregroundStyle(.black)
-          )
-          .accessibilityLabel("Watched")
-      case .bar(let frac):
-        ZStack {
-          Circle()
-            .stroke(Color.dsBorderStrong, lineWidth: 3)
-          Circle()
-            .trim(from: 0, to: frac)
-            .stroke(Color.dsAccent, lineWidth: 3)
-            .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 32, height: 32)
-        .accessibilityLabel("\(ep.episodeNumber.map { "Episode \($0), " } ?? "")\(Int(frac * 100)) percent watched")
-      }
+      .padding(.horizontal, .dsSpaceMD)
+      .frame(width: Self.width, height: Self.textHeight, alignment: .leading)
+      .background(Color.dsSurfaceRaised)
     }
-    .padding(.vertical, .dsSpaceLG)
-    .padding(.horizontal, .dsSpaceXL)
-    .accessibilityElement(children: .combine)
+    .frame(width: Self.width, height: Self.height)
+    .accessibilityElement(children: .ignore)
+  }
+
+  private var art: some View {
+    Color.dsSurfaceHigh
+      .frame(width: Self.width, height: Self.artHeight)
+      .overlay { artImage }
+      .overlay(alignment: .topLeading) {
+        Text("E\(number)")
+          .font(.dsTVCaptionEmphasis.monospacedDigit())
+          .foregroundStyle(Color.dsTextPrimary)
+          .padding(.horizontal, .dsSpaceSM)
+          .padding(.vertical, 4)
+          .background(Capsule().fill(Color.dsBackground.opacity(0.75)))
+          .padding(.dsSpaceSM)
+      }
+      .overlay(alignment: .topTrailing) {
+        if case .watchedBadge = indicator {
+          Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: 32))
+            .foregroundStyle(Color.dsSuccess)
+            .background(Circle().fill(Color.white).padding(4))
+            .padding(.dsSpaceSM)
+        }
+      }
+      .overlay(alignment: .bottom) {
+        if case .bar(let fraction) = indicator {
+          Rectangle()
+            .fill(Color.dsBackground.opacity(0.7))
+            .frame(height: 8)
+            .overlay(alignment: .leading) {
+              Rectangle()
+                .fill(Color.dsAccent)
+                .frame(width: Self.width * fraction)
+            }
+        }
+      }
+      .clipped()
+  }
+
+  @ViewBuilder
+  private var artImage: some View {
+    if appState.isDemoMode, let assetName = DemoData.posterAssetNames[episode.id] {
+      Image(assetName)
+        .resizable()
+        .scaledToFill()
+    } else if let posterID = episode.posterImageId {
+      AuthenticatedImage(
+        url: appState.api.imageURL(id: posterID, width: 640),
+        token: appState.sessionToken,
+        usesTunnelCookie: appState.api.usesTunnelCookie
+      )
+      .scaledToFill()
+    } else {
+      Image(systemName: "play.fill")
+        .font(.system(size: 36))
+        .foregroundStyle(Color.dsTextMuted)
+    }
   }
 }
 
@@ -1914,7 +1821,11 @@ private struct TVShowMetadataFixerSheet: View {
         .listRowBackground(Color.dsSurfaceHigh)
         #endif
       }
+      #if os(tvOS)
+      .navigationTitle("Fix Show Info")
+      #else
       .navigationTitle("Fix Show Metadata")
+      #endif
       #if !os(tvOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

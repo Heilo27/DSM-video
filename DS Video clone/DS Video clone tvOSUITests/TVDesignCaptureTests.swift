@@ -66,14 +66,17 @@ final class TVDesignCaptureTests: XCTestCase {
     shoot("03-settings-bottom")
   }
 
+  private func reachNorthernRoute(_ app: XCUIApplication) {
+    tap(.down)
+    let onEpisode = press(.right, limit: 8, app: app) { $0.label.contains("Northern Route") }
+    XCTAssertTrue(onEpisode, "episode card unreachable")
+  }
+
   func testCaptureShow() {
     let app = launch(["-DSShotScreen", "showDetail"])
     Thread.sleep(forTimeInterval: 6)
     shoot("04-show-detail")
-    tap(.right)
-    let onEpisode = press(.up, limit: 8, app: app) { $0.label.contains("Northern Route") }
-      || press(.down, limit: 8, app: app) { $0.label.contains("Northern Route") }
-    XCTAssertTrue(onEpisode, "episode row unreachable")
+    reachNorthernRoute(app)
     Thread.sleep(forTimeInterval: 1)
     shoot("05-show-episodes")
   }
@@ -81,10 +84,7 @@ final class TVDesignCaptureTests: XCTestCase {
   func testCaptureEpisode() {
     let app = launch(["-DSShotScreen", "showDetail"])
     Thread.sleep(forTimeInterval: 6)
-    tap(.right)
-    let onEpisode = press(.up, limit: 8, app: app) { $0.label.contains("Northern Route") }
-      || press(.down, limit: 8, app: app) { $0.label.contains("Northern Route") }
-    XCTAssertTrue(onEpisode, "episode row unreachable")
+    reachNorthernRoute(app)
     tap(.select, settle: 4)
     shoot("06-episode-detail")
   }

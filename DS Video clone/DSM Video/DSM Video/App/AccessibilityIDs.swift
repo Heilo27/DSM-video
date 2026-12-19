@@ -71,6 +71,13 @@ enum A11y {
 
   // MARK: - Item detail
 
+  enum ShowPage {
+    static let resumeButton = "showPage.resume"
+    static let fixInfoButton = "showPage.fixInfo"
+    static func seasonTab(_ index: Int) -> String { "showPage.season.\(index)" }
+    static func episodeCard(_ index: Int) -> String { "showPage.episode.\(index)" }
+  }
+
   enum Detail {
     static let playButton = "detail.play"
     static let fromBeginningButton = "detail.fromBeginning"

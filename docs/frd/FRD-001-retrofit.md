@@ -104,6 +104,21 @@ the oldest one can be read, and Back returns to Settings.
 *Derivation:* Ryan, 2026-12-19, photo of the log on the TV: labels cut to "Er…" and one and a half errors
 visible. Extends FR-006 and FR-007.
 
+**FR-310 [STATED]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
+under a scrim, with no black band. The title, the year and season count, and Resume or Play sit in the lower
+left; the show has no overview in the library data, so none is shown. Resume or Play holds focus when the page
+opens, even when its target resolves late. Below it are season tabs, only when the show has more than one
+season, then one row of large 16:9 episode cards, each with its number, title, length, a progress bar on the art
+for a part-watched episode and a watched badge for a finished one. The page opens on the remembered season, or on
+the Resume season when none is remembered, with the Resume episode in view; a season the viewer chose is never
+replaced when the Resume target arrives. Pressing Down from Resume lands on the Resume episode. A season's
+episodes load when the season is shown, so a season with a hundred episodes stays responsive and still scrolls to
+the Resume episode. Loading, error and empty states each offer a focusable action. "Fix Show Info" is a quiet
+button after the episodes, never the nearest target from Resume, and its screen is full screen. Margins are 80
+points at the sides and 60 at the top and bottom.
+*Derivation:* Ryan, 2026-12-19, hill-climb round 1 design decision for the show page. Supersedes the Apple TV
+layout described under the Resume / Play button; extends FR-006.
+
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
 titles visible to the **active profile** under its age ceiling (FRD-002 §6–§7). Titles hidden by the
@@ -166,8 +181,9 @@ episode is part-way through, otherwise "Play S2·E3" for the next episode to wat
 complete, or nothing has been started, it is "Play S1·E1", so a show with episodes always offers something to
 play. One routine decides this for all three (`ShowResumeResolver`); it reads the seasons in order, at most
 five, and stops at the first season holding a part-watched episode. A season that fails to load is skipped;
-a show with no episodes has no button. On Apple TV the button sits in the backdrop panel, and it takes focus
-when the page opens, and again once the target is known (the episode list may have loaded first). Demo mode
+a show with no episodes has no button. On Apple TV the button sits in the lower left under the title and year, and it takes focus
+when the page opens, and again once the target is known (the episode list may have loaded first), unless the
+viewer has already chosen a season (FR-310). Demo mode
 has a resume point too: the demo library's second show resumes its part-watched first episode and the first
 show offers "Play S1·E1". Before this, Apple TV had no such button, and in demo mode it had no resume point.
 **FR-017 [INFERRED]** — With zero in-progress titles the rail is absent rather than rendered empty, and
