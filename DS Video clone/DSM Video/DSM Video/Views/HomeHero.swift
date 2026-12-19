@@ -11,6 +11,8 @@ import SwiftUI
 struct HomeHero: View {
   @Environment(AppState.self) private var appState
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @State private var downloadManager = DownloadManager.shared
 
   /// Candidate items to feature (typically Just Added). The hero picks the first few
@@ -126,6 +128,7 @@ struct HomeHero: View {
         .padding(.bottom, heroButtonBottomInset)
     }
     .onAppear { startRotation() }
+    .onChange(of: rotates) { startRotation() }
     .onDisappear { rotationTask?.cancel() }
   }
 
@@ -282,9 +285,11 @@ struct HomeHero: View {
 
   // MARK: Rotation
 
+  private var rotates: Bool { !reduceMotion && !voiceOverEnabled }
+
   private func startRotation() {
-    guard featured.count > 1 else { return }
     rotationTask?.cancel()
+    guard rotates, featured.count > 1 else { return }
     rotationTask = Task { @MainActor in
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(6))

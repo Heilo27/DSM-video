@@ -16,6 +16,7 @@ struct TVPairingView: View {
   @State private var countdown: Int = 0
   @State private var countdownTask: Task<Void, Never>?
   @State private var showManualLogin: Bool = false
+  @State private var manualLoginRequested = false
   /// Secondary route: network discovery + manual sign-in, off the main screen so the code
   /// field is the only thing competing for the remote's first Select press.
   @State private var showOtherWays: Bool = false
@@ -227,10 +228,14 @@ struct TVPairingView: View {
       TVLoginView()
         .environment(appState)
     }
-    .fullScreenCover(isPresented: $showOtherWays) {
+    .fullScreenCover(isPresented: $showOtherWays, onDismiss: {
+      guard manualLoginRequested else { return }
+      manualLoginRequested = false
+      showManualLogin = true
+    }) {
       TVOtherWaysView(onManualLogin: {
+        manualLoginRequested = true
         showOtherWays = false
-        showManualLogin = true
       })
       .environment(appState)
     }

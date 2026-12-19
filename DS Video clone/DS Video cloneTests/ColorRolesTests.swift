@@ -18,6 +18,15 @@ private func luminance(_ color: Color) -> Double {
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b)
 }
 
+private func flattened(_ color: Color, on background: Color) -> Color {
+  var a: CGFloat = 0
+  UIColor(color).getRed(nil, green: nil, blue: nil, alpha: &a)
+  let f = rgb(color), b = rgb(background), alpha = Double(a)
+  return Color(red: f.r * alpha + b.r * (1 - alpha),
+               green: f.g * alpha + b.g * (1 - alpha),
+               blue: f.b * alpha + b.b * (1 - alpha))
+}
+
 private func contrast(_ a: Color, _ b: Color) -> Double {
   let la = luminance(a), lb = luminance(b)
   return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
@@ -44,6 +53,15 @@ struct ColorRoleContrastTests {
     for (name, t) in themes {
       #expect(contrast(t.accentText, t.background) >= 4.5, "\(name): accentText on background")
       #expect(contrast(t.accentText, t.surfaceRaised) >= 4.5, "\(name): accentText on surfaceRaised")
+    }
+  }
+
+  @Test func quietTextReadsOnBothSurfaces() {
+    for (name, t) in themes {
+      for (role, color) in [("muted", t.textMuted), ("tertiary", t.textTertiary)] {
+        #expect(contrast(flattened(color, on: t.background), t.background) >= 4.5, "\(name): \(role) on background")
+        #expect(contrast(flattened(color, on: t.surfaceRaised), t.surfaceRaised) >= 4.5, "\(name): \(role) on surfaceRaised")
+      }
     }
   }
 

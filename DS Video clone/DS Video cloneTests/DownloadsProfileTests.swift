@@ -307,3 +307,52 @@ struct DownloadPlayerLaunchTests {
     #expect(one?.id != two?.id)
   }
 }
+
+struct DownloadProgressTrackerTests {
+  private let start = Date(timeIntervalSince1970: 1_000_000)
+
+  @Test func aLaunchThatNeverTickedSavesNothingOnExit() {
+    #expect(DownloadProgressTracker().exitSave == nil)
+  }
+
+  @Test func exitSavesTheLatestTickEvenWhenItWasThrottled() {
+    var tracker = DownloadProgressTracker()
+    #expect(tracker.record(position: 100, duration: 2520, now: start))
+    #expect(!tracker.record(position: 104, duration: 2520, now: start.addingTimeInterval(4)))
+    #expect(tracker.exitSave?.position == 104)
+    #expect(tracker.exitSave?.duration == 2520)
+  }
+
+  @Test func aSeekOrTenSecondsSavesAtOnce() {
+    var tracker = DownloadProgressTracker()
+    _ = tracker.record(position: 100, duration: 2520, now: start)
+    #expect(tracker.record(position: 115, duration: 2520, now: start.addingTimeInterval(1)))
+    #expect(tracker.record(position: 116, duration: 2520, now: start.addingTimeInterval(11)))
+  }
+
+  @Test func theDownloadsScreenStartsEveryLaunchWithAFreshTracker() throws {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("DSM Video/DSM Video/Views/MainView.swift")
+    let text = try String(contentsOf: file, encoding: .utf8)
+    #expect(text.contains("progressTracker = DownloadProgressTracker()\n                    playerLaunch = launch"))
+  }
+}
+
+@MainActor
+struct DeletedProfileDownloadPositionTests {
+  @Test func removingAProfileDropsItsPlaceAndKeepsTheOthers() throws {
+    let container = try makeContainer("profile-gone")
+    defer { try? FileManager.default.removeItem(at: container) }
+    try seed("[\(entry("mv-a", ageLevel: 1, resume: 600))]", ids: ["mv-a"], in: container)
+    let manager = DownloadManager(containerForTesting: container,
+                                  profileStore: isolatedStore(active: owner, cached: [owner, littleKid]))
+    manager.updateResumePosition(itemId: "mv-a", positionSeconds: 90, profileID: littleKid.id)
+    manager.updateResumePosition(itemId: "mv-a", positionSeconds: 700, profileID: owner.id)
+
+    manager.removeResumePositions(profileID: littleKid.id)
+
+    let item = try #require(manager.getDownloadedItem(itemId: "mv-a"))
+    #expect(item.resumePositionsByProfile == [owner.id: 700])
+    #expect(item.resumePositionSeconds == 600)
+  }
+}

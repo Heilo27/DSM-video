@@ -166,12 +166,14 @@ struct TVSettingsView: View {
       }
       .alert(SettingsText.signOutConfirmTitle, isPresented: $confirmSignOut) {
         Button(SettingsText.signOut, role: .destructive) {
-          appState.logout()
-          dismiss()
+          Task {
+            await appState.signOut()
+            dismiss()
+          }
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text("You will need to sign in again to watch on this Apple TV.")
+        Text(SettingsText.signOutMessage)
       }
   }
 

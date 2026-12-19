@@ -71,12 +71,13 @@ struct ProgressSingleSourceTests {
   }
 
   @Test func theEpisodeRowsAskTheSharedFunction() throws {
-    let text = try source("TVShowDetailView.swift")
-    #expect(count(of: "PlaybackProgress.cardIndicator(for: ep.progress)", in: text) == 1)
-    #expect(text.contains("PlaybackProgress.cardIndicator(for: episode.progress)"))
-    #expect(!text.contains("watchedThreshold"))
-    #expect(!text.contains("Double(prog.positionSeconds) / Double(prog.durationSeconds)"))
-    #expect(!text.contains("2%"), "the stale 2%-95% scan comments are gone")
+    for file in ["TVShowDetailView.swift", "EpisodeCardParts.swift"] {
+      let text = try source(file)
+      #expect(text.contains("PlaybackProgress.cardIndicator(for: episode.progress)"), "\(file)")
+      #expect(!text.contains("watchedThreshold"), "\(file)")
+      #expect(!text.contains("Double(prog.positionSeconds) / Double(prog.durationSeconds)"), "\(file)")
+      #expect(!text.contains("2%"), "\(file)")
+    }
   }
 
   /// The downloaded-item resume bar.

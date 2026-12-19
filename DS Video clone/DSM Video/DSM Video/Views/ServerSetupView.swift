@@ -719,7 +719,7 @@ struct SetupConnectScreen: View {
 
     // --- Transport failures first: the server was never reached. ---
     if lower.contains("refused") {
-      return "Connection refused. Check the port number, and that DSVideoServer is running."
+      return "Your NAS refused the connection. Check that DSVideoServer is running in Package Center, and check the port if you typed one."
     }
     if lower.contains("timed out") || lower.contains("timeout") {
       return "The server didn't respond. Check the address and that DSVideoServer is running."
@@ -776,7 +776,7 @@ struct ConnectionHelpView: View {
           HelpTopic(
             icon: "house",
             title: "On the same network",
-            detail: "Pick your server from the list on the connect screen, or type its local IP — for example 192.168.1.50. Add a port after a colon only if you changed it from the default 5000."
+            detail: "Pick your server from the list on the connect screen, or type its local IP — for example 192.168.1.50. Add a port after a colon only if you changed the DSM port in Control Panel."
           )
 
           HelpTopic(

@@ -928,18 +928,7 @@ struct DownloadsView: View {
   /// The Now Playing artwork for the open launch (FR-058, TASK-1011). Resolved after the tap,
   /// because the catalog lookup is async; the player reloads its artwork when this changes.
   @State private var playerArtworkURL: URL?
-  /// Progress-write throttle, mirroring PlayerSheet (ItemDetailView).
-  /// The player ticks every 0.5s, and each tick here did a full JSON read + decode +
-  /// re-encode + atomic write, PLUS a SQLite write and a network POST — unthrottled, in
-  /// the one playback mode that should be the cheapest.
-  @State private var lastSyncTime: Date = .distantPast
-  @State private var lastSyncedPosition: Int = 0
-  /// Latest reported values, updated on EVERY tick so exit can persist an exact position
-  /// even when the throttle suppressed the write.
-  @State private var livePosition: Int = 0
-  @State private var liveDuration: Int = 0
-  private let syncInterval: TimeInterval = 10
-  private let seekThreshold: Int = 15
+  @State private var progressTracker = DownloadProgressTracker()
 
   private let downloadManager = DownloadManager.shared
 
@@ -1003,6 +992,7 @@ struct DownloadsView: View {
                       let url = await nowPlayingArtworkURL(for: launch.item)
                       if playerLaunch?.id == launch.id { playerArtworkURL = url }
                     }
+                    progressTracker = DownloadProgressTracker()
                     playerLaunch = launch
                   } label: {
                     DownloadedItemCell(item: item, resumeSeconds: downloadManager.resumePosition(of: item)) {
@@ -1073,46 +1063,25 @@ struct DownloadsView: View {
         authToken: appState.sessionToken,
         usesTunnelCookie: appState.api.usesTunnelCookie,
         onDismiss: {
-          // TASK-838 pattern (see PlayerSheet): persist the LIVE position on exit, not
-          // the throttled one — otherwise every close loses up to 10s of progress.
-          let exitPosition = livePosition > 0 ? livePosition : lastSyncedPosition
-          let dur = liveDuration > 0 ? liveDuration : item.durationSeconds
-          if exitPosition > 0 && dur > 0 {
+          if let exit = progressTracker.exitSave {
             DownloadManager.shared.updateResumePosition(
-              itemId: item.id, positionSeconds: exitPosition, profileID: profileID)
-            Task { await appState.recordProgress(itemId: item.id, positionSeconds: exitPosition, durationSeconds: dur,
+              itemId: item.id, positionSeconds: exit.position, profileID: profileID)
+            Task { await appState.recordProgress(itemId: item.id, positionSeconds: exit.position,
+                                                 durationSeconds: exit.duration,
                                                  asProfile: profileID.isEmpty ? nil : profileID) }
           }
           playerLaunch = nil
         },
         onProgressUpdate: { currentTime, duration in
           let pos = Int(currentTime)
-          // Always track the live values so onDismiss can persist an exact final
-          // position regardless of where the throttle happens to land.
-          livePosition = pos
-          liveDuration = duration > 0 ? Int(duration) : item.durationSeconds
-
-          // Throttle: at most every 10s, or immediately on a 15s+ seek, or on the
-          // first real tick. Without this every 0.5s tick did a full JSON read +
-          // decode + re-encode + atomic write, a SQLite write AND a network POST.
-          let now = Date()
-          let isFirstSync = lastSyncedPosition == 0 && pos > 5
-          guard now.timeIntervalSince(lastSyncTime) >= syncInterval
-                  || abs(pos - lastSyncedPosition) >= seekThreshold
-                  || isFirstSync else { return }
-          lastSyncTime = now
-          lastSyncedPosition = pos
+          let dur = duration > 0 ? Int(duration) : item.durationSeconds
+          guard progressTracker.record(position: pos, duration: dur) else { return }
 
           DownloadManager.shared.updateResumePosition(
             itemId: item.id,
             positionSeconds: pos,
             profileID: profileID
           )
-          // TASK-730: also record through AppState so LocalStore (Continue Watching)
-          // and the server are updated. The offline asset's reported duration can be
-          // 0 early, so fall back to the item's stored duration. recordProgress's
-          // server write reconciles automatically once the device is back online.
-          let dur = duration > 0 ? Int(duration) : item.durationSeconds
           if dur > 0 {
             Task { await appState.recordProgress(itemId: item.id, positionSeconds: pos, durationSeconds: dur,
                                                  asProfile: profileID.isEmpty ? nil : profileID) }
@@ -1702,7 +1671,7 @@ struct SettingsView: View {
       } header: {
         Text(SettingsText.server)
       } footer: {
-        Text("DSVideoServer listens on port 5000 by default. Change this only if you've reconfigured DSVideoServer on your NAS.")
+        Text(ServerPort.settingsHelp)
       }
 
       Section {
@@ -1826,18 +1795,18 @@ struct SettingsView: View {
     .navigationTitle(SettingsText.screenTitle)
     .confirmationDialog(SettingsText.signOutConfirmTitle,
                         isPresented: $showSignOutConfirm, titleVisibility: .visible) {
-      Button(SettingsText.signOut, role: .destructive) { appState.logout() }
+      Button(SettingsText.signOut, role: .destructive) { Task { await appState.signOut() } }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("You'll need to sign in again to access your library.")
+      Text(SettingsText.signOutMessage)
     }
     // A14: Change Server returns to onboarding (logout clears the saved server).
     .confirmationDialog("Change Server?",
                         isPresented: $showChangeServerConfirm, titleVisibility: .visible) {
-      Button("Change Server", role: .destructive) { appState.logout() }
+      Button("Change Server", role: .destructive) { Task { await appState.signOut() } }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("This signs you out and returns to setup so you can connect to a different server.")
+      Text(SettingsText.changeServerMessage)
     }
 
     let content = Group {
@@ -1886,7 +1855,7 @@ struct HowToView: View {
         HowToStep(
           number: "1",
           title: "Enter Your Server Address",
-          detail: "On the login screen, type your NAS's local IP address (e.g. 192.168.1.100) or your QuickConnect ID. No need to include a port — the app uses 5000 automatically."
+          detail: "On the login screen, type your NAS's local IP address (e.g. 192.168.1.100) or your QuickConnect ID. You do not need to type a port."
         )
         HowToStep(
           number: "2",
@@ -1919,7 +1888,7 @@ struct HowToView: View {
         HowToStep(
           number: nil,
           title: "Static IP or Domain",
-          detail: "If you have a static external IP or a domain pointed at your NAS, enter it in the server field. Make sure port 5000 is forwarded through your router to the NAS."
+          detail: "If you have a static external IP or a domain pointed at your NAS, enter it in the server field and turn on HTTPS. Forward port \(String(ServerPort.https)) on your router to the NAS."
         )
       } header: {
         Label("Remote Access", systemImage: "network")
@@ -1942,7 +1911,7 @@ struct HowToView: View {
         HowToStep(
           number: nil,
           title: "Changing the Default Port",
-          detail: "If you've reconfigured DSVideoServer to run on a different port, go to Settings → Default Port and update it. The new port applies to all future connections."
+          detail: "If you changed the DSM port in Control Panel, go to Settings → Default Port and enter the new one. It applies to all future connections."
         )
       } header: {
         Label("Using the App", systemImage: "play.rectangle")

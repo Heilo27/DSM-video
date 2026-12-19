@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B289A0935C5DBC7C2F766D1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E0ED65BF45553AD14AAABF2C /* PrivacyInfo.xcprivacy */; };
 		AA01000000000001000AA001 /* TopShelfProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01000000000001000AA002 /* TopShelfProvider.swift */; };
 		AA01000000000001000AA003 /* TVServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA01000000000001000AA004 /* TVServices.framework */; };
 		AA01000000000001000AA005 /* DSM Video Top Shelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA01000000000001000AA006 /* DSM Video Top Shelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -80,6 +81,7 @@
 		AA02000000000001000AA008 /* ContinueWatchingWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ContinueWatchingWidget.entitlements; sourceTree = "<group>"; };
 		AA02000000000001000AA00A /* DSM Video Widget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "DSM Video Widget.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB0000000000000000000009 /* DSM Video tvOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DSM Video tvOSUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E0ED65BF45553AD14AAABF2C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F4468EFD2F0EDAAB008B87E6 /* DSM Video.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "DSM Video.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4468F0C2F0EDAAD008B87E6 /* DSM VideoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DSM VideoTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4468F162F0EDAAD008B87E6 /* DSM VideoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DSM VideoUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -88,21 +90,29 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AB0000000000000000000008 /* DS Video clone tvOSUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = "DS Video clone tvOSUITests";
 			sourceTree = "<group>";
 		};
 		F4468EFF2F0EDAAB008B87E6 /* DSM Video */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = "DSM Video";
 			sourceTree = "<group>";
 		};
 		F4468F0F2F0EDAAD008B87E6 /* DS Video cloneTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = "DS Video cloneTests";
 			sourceTree = "<group>";
 		};
 		F4468F192F0EDAAD008B87E6 /* DS Video cloneUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = "DS Video cloneUITests";
 			sourceTree = "<group>";
 		};
@@ -188,6 +198,7 @@
 				AA02000000000001000AA006 /* ContinueWatchingSnapshot.swift */,
 				AA02000000000001000AA007 /* Info.plist */,
 				AA02000000000001000AA008 /* ContinueWatchingWidget.entitlements */,
+				E0ED65BF45553AD14AAABF2C /* PrivacyInfo.xcprivacy */,
 			);
 			path = ContinueWatchingWidget;
 			sourceTree = "<group>";
@@ -244,6 +255,7 @@
 			buildPhases = (
 				AA02000000000001000AA00B /* Sources */,
 				AA02000000000001000AA00C /* Frameworks */,
+				7665FB87C42B8C92350D0ACC /* Resources */,
 			);
 			buildRules = (
 			);
@@ -271,8 +283,6 @@
 				AB0000000000000000000008 /* DS Video clone tvOSUITests */,
 			);
 			name = "DSM Video tvOSUITests";
-			packageProductDependencies = (
-			);
 			productName = "DS Video clone tvOSUITests";
 			productReference = AB0000000000000000000009 /* DSM Video tvOSUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -295,8 +305,6 @@
 				F4468EFF2F0EDAAB008B87E6 /* DSM Video */,
 			);
 			name = "DSM Video tvOS";
-			packageProductDependencies = (
-			);
 			productName = "DSM Video tvOS";
 			productReference = 812F6926D48AB885753A8393 /* DSM Video tvOS.app */;
 			productType = "com.apple.product-type.application";
@@ -319,8 +327,6 @@
 				F4468EFF2F0EDAAB008B87E6 /* DSM Video */,
 			);
 			name = "DSM Video";
-			packageProductDependencies = (
-			);
 			productName = "DS Video clone";
 			productReference = F4468EFD2F0EDAAB008B87E6 /* DSM Video.app */;
 			productType = "com.apple.product-type.application";
@@ -342,8 +348,6 @@
 				F4468F0F2F0EDAAD008B87E6 /* DS Video cloneTests */,
 			);
 			name = "DSM VideoTests";
-			packageProductDependencies = (
-			);
 			productName = "DS Video cloneTests";
 			productReference = F4468F0C2F0EDAAD008B87E6 /* DSM VideoTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -365,8 +369,6 @@
 				F4468F192F0EDAAD008B87E6 /* DS Video cloneUITests */,
 			);
 			name = "DSM VideoUITests";
-			packageProductDependencies = (
-			);
 			productName = "DS Video cloneUITests";
 			productReference = F4468F162F0EDAAD008B87E6 /* DSM VideoUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -429,6 +431,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		7665FB87C42B8C92350D0ACC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0B289A0935C5DBC7C2F766D1 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB0000000000000000000007 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -663,8 +673,8 @@
 		AA02000000000001000AA011 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ContinueWatchingWidget/ContinueWatchingWidget.entitlements;
 				"CODE_SIGNING_ALLOWED[sdk=iphoneos*]" = NO;
+				CODE_SIGN_ENTITLEMENTS = ContinueWatchingWidget/ContinueWatchingWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 752QKBCTJR;
@@ -691,8 +701,8 @@
 		AA02000000000001000AA012 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = ContinueWatchingWidget/ContinueWatchingWidget.entitlements;
 				"CODE_SIGNING_ALLOWED[sdk=iphoneos*]" = NO;
+				CODE_SIGN_ENTITLEMENTS = ContinueWatchingWidget/ContinueWatchingWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 752QKBCTJR;

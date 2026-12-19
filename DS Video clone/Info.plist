@@ -36,6 +36,8 @@
 	<array>
 		<string>com.dsm.dsvideo.viewItem</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.entertainment</string>
 	<!-- ATS: cleartext is scoped to the local network ONLY (TASK-777).

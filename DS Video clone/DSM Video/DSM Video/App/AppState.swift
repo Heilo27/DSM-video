@@ -1175,6 +1175,21 @@ final class AppState {
     firstConnectionNotice = message
   }
 
+  static let signOutFlushLimit: Duration = .seconds(3)
+
+  func signOut() async {
+    if await localStore.pendingProgressCount() > 0 {
+      let flush = Task { await flushPendingProgress() }
+      let limit = Task {
+        try? await Task.sleep(for: Self.signOutFlushLimit)
+        flush.cancel()
+      }
+      await flush.value
+      limit.cancel()
+    }
+    logout()
+  }
+
   func logout() {
     // Revoke server-side FIRST (fire-and-forget). POST /auth/logout had zero callers, so
     // signing out cleared the device while the bearer token stayed valid on the server until
@@ -3547,6 +3562,7 @@ final class AppState {
         for gone in await localStore.storedProfileIDs().subtracting(listed) {
           homeLog.warning("refreshProfiles: profile \(gone) is gone — removing its local progress")
           await localStore.deleteProfileData(profileID: gone)
+          DownloadManager.shared.removeResumePositions(profileID: gone)
         }
       } else {
         homeLog.error("refreshProfiles: list has no owner — legacy progress left unclaimed, no purge")
@@ -4003,6 +4019,8 @@ enum ServerPort {
   static let http = 5000
   /// The backend listening directly, bypassing DSM's nginx. HTTP only.
   static let backendDirect = 8090
+
+  static let settingsHelp = "The app uses the DSM ports: \(String(http)) without HTTPS and \(String(https)) with HTTPS. Change this only if you changed the DSM port in Control Panel."
 }
 
 /// Builds the base URL for a server address.

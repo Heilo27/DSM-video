@@ -104,4 +104,18 @@ struct SignOutLeavesNothingTests {
       #expect(await state.localStore.queryRails().continueWatching.isEmpty)
     }
   }
+
+  @Test func signOutEndsInsideItsLimitWhenTheServerNeverAnswers() async {
+    await withIsolatedAppState(cached: [ryan], active: ryan, stubHost: "10.255.255.1:5000") { state in
+      state.profileSupport = .supported
+      _ = await state.localStore.upsertSingleProgress(
+        itemId: "heat", positionSeconds: 900, durationSeconds: 7200, profileID: "pf_so_ryan")
+      #expect(await state.localStore.pendingProgressCount() == 1)
+
+      let took = await ContinuousClock().measure { await state.signOut() }
+
+      #expect(took < AppState.signOutFlushLimit + .seconds(2))
+      #expect(state.sessionToken == nil)
+    }
+  }
 }

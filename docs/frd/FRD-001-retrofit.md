@@ -167,8 +167,8 @@ current track and focus starts on it.
 danger only: an error, or an action that deletes or signs out. The theme's action color (blue in Classic and
 Cinematic, amber in Nitrate) marks what a person can press and what is selected. The progress color (amber in
 Classic and Cinematic, soft blue in Nitrate) marks how far a title was watched or downloaded. Green marks watched
-or complete. No color carries its meaning alone: an icon, a label or a shape says the same thing. Text reaches
-4.5:1 contrast on its background in every theme. The app icon keeps its red play symbol.
+or complete. No color carries its meaning alone: an icon, a label or a shape says the same thing. Text, the
+quietest text included, reaches 4.5:1 contrast on its background in every theme. The app icon keeps its red play symbol.
 Things that only decorate, such as the logo mark, eyebrow labels, step numbers and the star beside a rating,
 are neutral: the action color is never spent on something that cannot be pressed, and amber is never both the
 progress color and the rating color on one screen. Accent-colored text, icons and thin strokes use the lighter
@@ -203,6 +203,15 @@ points at the sides and 60 at the top and bottom, and the title, synopsis, Resum
 *Derivation:* Ryan, 2026-12-19, hill-climb round 1 design decision for the show page; round 2 fixes 1 to 3 and
 the show synopsis. Supersedes the Apple TV layout described under the Resume / Play button; extends FR-006.
 
+**FR-317 [DESIGN, 2026-12-19, pre-release audit]** — *The Home hero waits for the person.* The hero does not change
+titles on its own while Reduce Motion or VoiceOver is on. It stays on one title, and the other titles stay
+reachable in the Just Added row.
+
+**FR-318 [DESIGN, 2026-12-19, pre-release audit]** — *A downloaded title saves only its own place.* Each time a
+downloaded title opens, its progress starts from nothing. Closing it before it plays saves nothing, and never
+saves the position of a title watched earlier. When a profile is deleted, its places in downloaded titles leave
+the device with the rest of its progress.
+
 **FR-316 [STATED, Ryan, 2026-12-19]** — *iPhone and iPad match the Apple TV design.* The three apps read as one
 product while each stays native to touch. One name per action everywhere: "Sign Out" (never Logout or Log Out),
 "Fix Show Info", "Fix Movie Info" and "Fix Episode Info". iPhone and iPad Settings use the same section names and
@@ -210,7 +219,8 @@ order as Apple TV Settings with plain text labels: Appearance, Playback, Subtitl
 account has more than one profile or can manage them), Server, then the settings only a phone or tablet has
 (Addresses, Downloads, Apple TV pairing, Help, Support, About), and Sign Out last. The Server section holds
 Connected to, Signed in as, the Diagnostic Log and the server settings. The subtitle setting that adds a dark
-band is named "Subtitle Background". Signing out asks "Sign out?" first.
+band is named "Subtitle Background". Signing out asks "Sign out?" first, on every screen that offers it,
+including the Apple TV "Unable to Load" screen.
 A movie or episode page shows one plain details line under the title, year, length, rating and genres separated
 by " · " (for example "2023 · 50m · TV-14 · Drama, Mystery"), with no capsules; a part missing from the title
 is left out, and the line is spoken as one sentence by VoiceOver. The small label
@@ -392,6 +402,10 @@ another screen is open is noticed at the next of those two moments.
 partial removal leaving orphaned bytes or entries pointing at missing files is a defect.
 Unfinished downloads (in flight, paused or failed) and their records go with sign-out too; none comes back
 as the next user's paused or failed row (TASK-947).
+*Stated outcome, 2026-12-19 (pre-release audit):* sign-out and Change Server delete every download on the device.
+The question that asks first says so, and says that progress the server has not received is lost if the server
+cannot be reached. Before the account is cleared the app sends waiting progress for the active profile, for at
+most 3 seconds, so a server that does not answer never holds up sign-out.
 **FR-045 [INFERRED]** — **Downloads survive the app being closed.** The system may end the app while a
 transfer continues in the background (TASK-947):
 - A transfer that finishes while the app is closed lands as a completed download with the title and
@@ -1117,8 +1131,7 @@ Recorded honestly rather than guessed:
 2. **Track-selection memory.** Whether a chosen subtitle/audio track is remembered per title, per show,
    or not at all is unstated. OC-PLY-024 asserts only that behavior is consistent and that an explicitly
    disabled track is never silently re-enabled.
-3. **Sign-out and downloads.** Whether sign-out deletes downloaded media is unstated. FR-044 /
-   OC-DWN-026 require *one consistent* outcome rather than prescribing which.
+3. **Sign-out and downloads.** Answered 2026-12-19: sign-out deletes them and says so first (FR-044).
 4. **Season expansion memory.** OC-LIB-014 is the one assertion in the whole set marked
    `must_verify: false`, because no surface states whether expansion persists.
 5. **Download quality selection and wifi-only** appear in the competitive research as patterns Plex has;

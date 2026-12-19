@@ -220,6 +220,7 @@ private struct TVHomeView: View {
   @State private var showSearch: Bool = false
   @State private var deepLinkItemID: String? = nil
   @State private var navPath: [String] = []
+  @State private var confirmSignOut = false
   @FocusState private var homeControl: HomeControl?
 
   var body: some View {
@@ -252,7 +253,7 @@ private struct TVHomeView: View {
                 .focused($homeControl, equals: .retry)
 
                 Button {
-                  appState.logout()
+                  confirmSignOut = true
                 } label: {
                   Label(SettingsText.signOut, systemImage: "rectangle.portrait.and.arrow.right")
                 }
@@ -260,6 +261,14 @@ private struct TVHomeView: View {
                 // fill, not the accent), at the same width as Retry.
                 .dsSecondaryButton(minWidth: 360)
                 .focused($homeControl, equals: .signOut)
+              }
+              .alert(SettingsText.signOutConfirmTitle, isPresented: $confirmSignOut) {
+                Button(SettingsText.signOut, role: .destructive) {
+                  Task { await appState.signOut() }
+                }
+                Button("Cancel", role: .cancel) {}
+              } message: {
+                Text(SettingsText.signOutMessage)
               }
               .padding(.top, .dsSpaceTitleSafe)
             } else {

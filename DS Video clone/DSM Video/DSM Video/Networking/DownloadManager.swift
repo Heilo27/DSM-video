@@ -1099,6 +1099,18 @@ final class DownloadManager: NSObject {
     cachedDownloadedItems = nil
   }
 
+  func removeResumePositions(profileID: String) {
+    guard !profileID.isEmpty, case .items(var rawItems) = loadManifest() else { return }
+    var changed = false
+    for index in rawItems.indices
+    where rawItems[index].resumePositionsByProfile.removeValue(forKey: profileID) != nil {
+      changed = true
+    }
+    guard changed else { return }
+    saveDownloadedItems(rawItems)
+    cachedDownloadedItems = nil
+  }
+
   /// Brings every download's stored age level up to date from the on-device catalog
   /// (FR-262). Backfills downloads made before levels were stored, and picks up a title the
   /// server has since re-rated. A title the catalog has no level for keeps what it had; one

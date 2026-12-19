@@ -12,13 +12,15 @@ Pick up right where you left off. Continue Watching keeps track of your progress
 JUST ADDED
 See what's new in your library the moment it arrives. The Just Added rail surfaces recently added movies and episodes so you always know what's fresh.
 
-SMART DISCOVERY
-Your NAS is found automatically on your home network using Bonjour. No manual IP addresses required. For remote access, DSM Video supports Synology QuickConnect and HTTPS connections.
+CONNECT FROM ANYWHERE
+Sign in with your NAS address or your QuickConnect ID, and the app works out how to reach your NAS. For remote access, DSM Video supports Synology QuickConnect and HTTPS connections.
 
 SEARCH
 Find any title in your library instantly. Search across movies and TV shows with a fast, keyboard-friendly interface optimised for Apple TV.
 
 PRIVATE BY DESIGN
-DSM Video connects directly to your Synology NAS. Your media never passes through third-party servers. Everything stays in your home.
+DSM Video connects directly to your Synology NAS. There is no DSM Video account and no DSM Video cloud. If you use Synology QuickConnect, Synology's service makes the connection to your NAS.
 
-Compatible with Synology DiskStation NAS running DSM 6 or later. Requires a compatible DSM video library.
+Compatible with Synology DiskStation NAS running DSM 7.2 or later on an x86-64 processor. Requires the free DSVideoServer package.
+
+DSM Video is an independent app. It is not made by, affiliated with or endorsed by Synology Inc.
