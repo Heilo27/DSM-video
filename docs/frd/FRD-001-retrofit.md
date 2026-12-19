@@ -742,6 +742,14 @@ through third-party servers. Credentials are not transmitted in cleartext over a
 when a secure path was available.
 *Derivation:* "PRIVATE BY DESIGN" (stated); the cleartext clause is inferred from it.
 **FR-124 [INFERRED]** — Signing out on one device does not sign out another.
+**FR-314 [STATED, Ryan, 2026-12-19]** — *A show has its own synopsis.* The server keeps the text that describes
+the show apart from the text of each episode, and sends it with the show's seasons. It comes from the same TMDb
+lookup that already names the show, so a new show costs no extra request. Shows that were in the library
+before this are filled in by the slow background job that already fills in age ratings: one show at a time, by the
+show's name and first year, never during a library scan, and without a change to any episode. A show for which TMDb has
+no text is asked about once. Correcting the show's match replaces the text. A profile that may not see the show
+does not receive its synopsis (FR-250). When there is no synopsis the server says so, and the app shows none.
+
 **FR-150 [DESIGN, 2026-10-18, TASK-747]** — *A title's cast shows their photos, and the server remembers who they are.*
 On a title's detail page the cast list shows each actor's name, the character they play when it is known,
 and their photo. An actor without a photo shows their name with a plain placeholder, never a broken image.

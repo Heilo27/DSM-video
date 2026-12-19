@@ -66,6 +66,7 @@ type ratingUnit struct {
 	showName string
 	showYear sql.NullInt64
 	itemIDs  []string
+	overview bool
 }
 
 func (u ratingUnit) isMovie() bool { return u.movieID > 0 }
@@ -106,6 +107,9 @@ func (s *Server) runContentRatingBackfill(ctx context.Context) {
 		}
 
 		unit, ok, err := s.nextRatingUnit(ctx, skipped)
+		if err == nil && !ok {
+			unit, ok, err = s.nextOverviewUnit(ctx, skipped)
+		}
 		if err != nil {
 			log.Printf("content-rating backfill: select next unit: %v", err)
 			if !sleepCtx(ctx, contentRatingBackfillBackoffMax) {
@@ -273,6 +277,10 @@ func (s *Server) processRatingUnit(ctx context.Context, client *metadata.TMDbCli
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	if u.overview {
+		return s.processOverviewUnit(ctx, client, u)
+	}
+
 	var extras metadata.Extras
 	var err error
 	if u.isMovie() {
@@ -299,21 +307,29 @@ func (s *Server) processRatingUnit(ctx context.Context, client *metadata.TMDbCli
 // name). Taking results[0] on a mismatch would hand a family-friendly show the rating of an
 // unrelated one; "no match" instead resolves to empty extras, i.e. unrated, an honest answer.
 func lookupShowExtras(ctx context.Context, client *metadata.TMDbClient, name string, year sql.NullInt64) (metadata.Extras, error) {
+	id, err := findShowTMDbID(ctx, client, name, year)
+	if err != nil || id == 0 {
+		return metadata.Extras{}, err
+	}
+	return client.GetTVExtras(ctx, id)
+}
+
+func findShowTMDbID(ctx context.Context, client *metadata.TMDbClient, name string, year sql.NullInt64) (int, error) {
 	y := 0
 	if year.Valid {
 		y = int(year.Int64)
 	}
 	results, err := client.SearchTV(ctx, name, y)
 	if err != nil {
-		return metadata.Extras{}, err
+		return 0, err
 	}
 	for _, r := range results {
 		if strings.EqualFold(r.Name, name) || strings.EqualFold(r.OriginalName, name) {
-			return client.GetTVExtras(ctx, r.ID)
+			return r.ID, nil
 		}
 	}
-	log.Printf("content-rating backfill: no TMDb show matches %q (%d); recording as unrated", name, y)
-	return metadata.Extras{}, nil
+	log.Printf("show backfill: no TMDb show matches %q (%d)", name, y)
+	return 0, nil
 }
 
 // recordExtras writes the answer for a unit's rows. A non-empty rating sets content_rating and

@@ -1687,6 +1687,9 @@ CREATE INDEX IF NOT EXISTS idx_item_keywords_lookup ON item_keywords(keyword_id,
 	if err != nil {
 		return fmt.Errorf("create item tag tables: %w", err)
 	}
+	if err := createShowOverviewTable(db); err != nil {
+		return err
+	}
 
 	// TASK-747 FR-150: the billed cast with TMDb person ids and profile photos, one row per
 	// (title, billing position). Additive: a new table, no existing row or column touched, and
@@ -8516,6 +8519,9 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 	if err == nil {
 		err = replaceItemCast(ctx, tx.Tx, itemID, meta.CastMembers)
 	}
+	if err == nil && meta.ShowName != "" {
+		err = storeShowOverview(ctx, tx.Tx, meta.ShowName, meta.Year, meta.ShowOverview)
+	}
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -9118,6 +9124,10 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if err := storeShowOverview(ctx, tx.Tx, details.Name, yr, details.Overview); err != nil {
+		writeFailure(w, r, http.StatusInternalServerError, "db_error", fmt.Errorf("tmdb-fix: store show overview for %s: %w", showID, err))
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
 		return
@@ -9766,7 +9776,8 @@ func (s *Server) handleTVShowSeasons(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	seasons, err := querySeasons(folderWhere+visFrag, append(append([]any{}, folderArgs...), visArgs...)...)
+	matchedWhere, matchedArgs := folderWhere+visFrag, append(append([]any{}, folderArgs...), visArgs...)
+	seasons, err := querySeasons(matchedWhere, matchedArgs...)
 	if err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
 		return
@@ -9778,12 +9789,17 @@ func (s *Server) handleTVShowSeasons(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		seasons, _ = querySeasons("show_name = ?"+nameFrag, append([]any{showID}, nameArgs...)...)
+		matchedWhere, matchedArgs = "show_name = ?"+nameFrag, append([]any{showID}, nameArgs...)
+		seasons, _ = querySeasons(matchedWhere, matchedArgs...)
 	}
 	if seasons == nil {
 		seasons = []map[string]any{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"seasons": seasons})
+	summary, err := s.showOverview(r.Context(), matchedWhere, matchedArgs...)
+	if err != nil {
+		log.Printf("show overview for %q: %v", showID, err)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"seasons": seasons, "summary": nullStringToAny(summary)})
 }
 
 // handleTVShowEpisodes returns episodes for a show (optionally filtered by season):

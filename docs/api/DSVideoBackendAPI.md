@@ -185,6 +185,10 @@ Not item lists, so not built by `itemSummary`: `/tv/shows` (a show aggregate) an
 (`/sync/*`, a typed, account-scoped record).
 
 Behaviour change: a row that fails to read from the database now fails the request with
+`GET /tv/shows/{showId}/seasons` returns `{"seasons": [{"seasonNumber", "episodeCount"}], "summary": string | null}`.
+`summary` (FR-314) is the show's own synopsis, never an episode's. It is `null` when TMDb has none or the show
+has not been looked up yet. Servers older than this omit the key.
+
 `500 {"error":"db_error"}` on `/playlists/{id}`, `/downloads`, `/tv/shows/{showId}/episodes` and
 `/suggested`. Before, those handlers silently dropped the row and answered `200` with a short list.
 `/just-added` is served from a precomputed rail, so it has no request to fail: a row that fails to
