@@ -104,6 +104,17 @@ the oldest one can be read, and Back returns to Settings.
 *Derivation:* Ryan, 2026-12-19, photo of the log on the TV: labels cut to "Er…" and one and a half errors
 visible. Extends FR-006 and FR-007.
 
+**FR-311 [STATED]** — *One calm detail page on the TV.* On Apple TV an episode or movie opens on a left-aligned
+page with 80 points of side margin and 60 top and bottom: the season and episode number beside the title, the
+details line, a description of at most three lines, then one row of actions, each with an icon and a label,
+in this order: Play (Resume when there is a saved position), Start Over (only when there is a saved position),
+Next Episode (episodes only, never larger than Play), Watchlist, Watched. The row always fits the screen, and a
+long description never pushes it or the cast off screen. Play has focus when the page opens and the remote
+reaches every other action in the row. More Like This stays reachable with Down. The picture behind is the
+episode's still; with no still it is the show's artwork, and with neither a plain gradient. All text is at
+least 25 points in every theme. A profile's age ceiling withholds Play and Start Over as FR-262 says.
+*Derivation:* Ryan, 2026-12-19, hill climb round 1 fix 5. Extends FR-006, FR-018 and FR-151.
+
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
 titles visible to the **active profile** under its age ceiling (FRD-002 §6–§7). Titles hidden by the
