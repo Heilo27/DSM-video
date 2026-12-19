@@ -147,6 +147,8 @@ private func applyRequestedOrientation() {
         args[args.index(after: flag)] == "landscape" else { return }
   #if os(iOS)
   for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+    AppDelegate.locks.set(.landscape, for: AppDelegate.sceneID(scene))
+    scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
   }
   #endif

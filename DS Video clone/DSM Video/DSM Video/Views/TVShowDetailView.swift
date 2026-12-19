@@ -303,7 +303,7 @@ private struct TVShowPageView: View {
 
   @ViewBuilder
   private var synopsis: some View {
-    if let text = showSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+    if let text = ShowSynopsis.text(showSummary) {
       Text(text)
         .font(.dsTVBodyLarge)
         .foregroundStyle(Color.dsTextPrimary.opacity(0.85))
@@ -502,16 +502,9 @@ private struct TVShowPageView: View {
   }
 
   private func chooseInitialSeason() {
-    guard selectedSeasonIndex == nil, !seasons.isEmpty else { return }
-    if let wanted = highlightSeason,
-       let match = seasons.firstIndex(where: { $0.seasonNumber == wanted }) {
-      selectedSeasonIndex = match
-    } else if let stored = SeasonExpansionStore.storedSelection(showID: show.id),
-              let match = seasons.firstIndex(where: { stored.contains($0.seasonNumber) }) {
-      selectedSeasonIndex = match
-    } else {
-      selectedSeasonIndex = seasons.indices.min { seasons[$0].seasonNumber < seasons[$1].seasonNumber }
-    }
+    guard selectedSeasonIndex == nil else { return }
+    selectedSeasonIndex = SeasonExpansionStore.initialSelectionIndex(
+      showID: show.id, seasonNumbers: seasons.map(\.seasonNumber), highlightSeason: highlightSeason)
   }
 
   private func resetForReload() {
@@ -647,7 +640,7 @@ private struct TVShowEpisodeShelf: View {
             }
             .id(item.id)
             .accessibilityIdentifier(A11y.ShowPage.episodeCard(item.id))
-            .accessibilityLabel(TVShowEpisodeCard.accessibilityLabel(for: item.value, fallbackNumber: item.id + 1))
+            .accessibilityLabel(EpisodeText.accessibilityLabel(for: item.value, fallbackNumber: item.id + 1))
           }
         }
         .padding(.vertical, DSTVFocusLook.focusHeadroom)
@@ -665,7 +658,6 @@ private struct TVShowEpisodeShelf: View {
 }
 
 private struct TVShowEpisodeCard: View {
-  @Environment(AppState.self) private var appState
   @Environment(\.dsTVFocused) private var focused
   let episode: ItemSummary
   let fallbackNumber: Int
@@ -680,17 +672,6 @@ private struct TVShowEpisodeCard: View {
     PlaybackProgress.cardIndicator(for: episode.progress)
   }
 
-  static func accessibilityLabel(for episode: ItemSummary, fallbackNumber: Int) -> String {
-    var parts = ["Episode \(episode.episodeNumber ?? fallbackNumber)", episode.title]
-    if let seconds = episode.durationSeconds, seconds > 0 { parts.append(formatDuration(seconds)) }
-    switch PlaybackProgress.cardIndicator(for: episode.progress) {
-    case .watchedBadge: parts.append("Watched")
-    case .bar(let fraction): parts.append("\(Int(fraction * 100)) percent watched")
-    case .none: break
-    }
-    return parts.joined(separator: ", ")
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       art
@@ -700,7 +681,7 @@ private struct TVShowEpisodeCard: View {
           .foregroundStyle(focused ? DSTVFocusLook.ink : Color.dsTextPrimary)
           .lineLimit(1)
         if let seconds = episode.durationSeconds, seconds > 0 {
-          Text(formatDuration(seconds))
+          Text(RunLength.text(seconds: seconds))
             .font(.dsTVLabel)
             .foregroundStyle(focused ? DSTVFocusLook.ink.opacity(0.75) : Color.dsTextPrimary.opacity(0.85))
         }
@@ -716,7 +697,7 @@ private struct TVShowEpisodeCard: View {
   private var art: some View {
     Color.dsSurfaceHigh
       .frame(width: Self.width, height: Self.artHeight)
-      .overlay { artImage }
+      .overlay { EpisodeArtwork(episode: episode, placeholderSize: 36) }
       .overlay(alignment: .topLeading) {
         Text("E\(number)")
           .font(.dsTVLabel.monospacedDigit())
@@ -748,26 +729,6 @@ private struct TVShowEpisodeCard: View {
         }
       }
       .clipped()
-  }
-
-  @ViewBuilder
-  private var artImage: some View {
-    if appState.isDemoMode, let assetName = DemoData.posterAssetNames[episode.id] {
-      Image(assetName)
-        .resizable()
-        .scaledToFill()
-    } else if let posterID = episode.posterImageId {
-      AuthenticatedImage(
-        url: appState.api.imageURL(id: posterID, width: 640),
-        token: appState.sessionToken,
-        usesTunnelCookie: appState.api.usesTunnelCookie
-      )
-      .scaledToFill()
-    } else {
-      Image(systemName: "play.fill")
-        .font(.system(size: 36))
-        .foregroundStyle(Color.dsTextMuted)
-    }
   }
 }
 
@@ -1037,6 +998,8 @@ private struct TVShowDetailScrollView: View {
   var highlightSeason: Int? = nil
 
   @State private var seasons: [TVSeason] = []
+  @State private var showSummary: String?
+  @State private var selectedSeasonIndex: Int?
   @State private var isLoading = false
   /// A load asked for while one was running (the ceiling moved mid-load): run again afterwards.
   @State private var reloadRequested = false
@@ -1056,6 +1019,67 @@ private struct TVShowDetailScrollView: View {
 
   private var headerHeight: CGFloat {
     horizontalSizeClass == .regular ? 320 : 220
+  }
+
+  private var usesShelf: Bool { horizontalSizeClass == .regular }
+
+  private var shownSeasonIndex: Int? {
+    if let selectedSeasonIndex, seasons.indices.contains(selectedSeasonIndex) { return selectedSeasonIndex }
+    return SeasonExpansionStore.initialSelectionIndex(
+      showID: show.id, seasonNumbers: seasons.map(\.seasonNumber), highlightSeason: highlightSeason)
+  }
+
+  private func selectSeason(_ index: Int) {
+    guard seasons.indices.contains(index) else { return }
+    SeasonExpansionStore.setOnly(season: seasons[index].seasonNumber, showID: show.id)
+    selectedSeasonIndex = index
+  }
+
+  @ViewBuilder
+  private var seasonShelf: some View {
+    if let index = shownSeasonIndex {
+      VStack(alignment: .leading, spacing: .dsSpaceSM) {
+        if seasons.count > 1 { seasonTabs(selected: index) }
+        iOSSeasonSection(show: show, season: seasons[index], library: library,
+                         highlightEpisodeID: highlightEpisodeID,
+                         highlightSeason: highlightSeason,
+                         allSeasons: seasons,
+                         layout: .shelf)
+          .id(index)
+      }
+      .padding(.top, .dsSpaceMD)
+    }
+  }
+
+  private func seasonTabs(selected: Int) -> some View {
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: .dsSpaceSM) {
+          ForEach(seasons.identified) { item in
+            let isSelected = item.id == selected
+            let count = item.value.episodeCount
+            Button {
+              selectSeason(item.id)
+            } label: {
+              Text("Season \(item.value.seasonNumber)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isSelected ? Color.dsAccentOn : Color.dsTextPrimary)
+                .padding(.horizontal, .dsSpaceMD)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(isSelected ? Color.dsAccent : Color.dsSurfaceRaised))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .id(item.id)
+            .accessibilityIdentifier(A11y.ShowPage.seasonTab(item.id))
+            .accessibilityLabel("Season \(item.value.seasonNumber), \(count) episode\(count == 1 ? "" : "s")")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+          }
+        }
+        .padding(.horizontal, .dsSpaceLG)
+      }
+      .onAppear { proxy.scrollTo(selected, anchor: .center) }
+    }
   }
 
   /// Scroll anchor for the season at `index` in `seasons`. Position-keyed, like the ForEach
@@ -1104,6 +1128,14 @@ private struct TVShowDetailScrollView: View {
       VStack(alignment: .leading, spacing: 0) {
         showHeader
 
+        if let text = ShowSynopsis.text(showSummary) {
+          iOSShowSynopsis(text: text)
+            .padding(.horizontal, .dsSpaceLG)
+            .padding(.top, .dsSpaceMD)
+            .frame(maxWidth: usesShelf ? 720 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+
         resumeButton
 
         VStack(alignment: .leading, spacing: 0) {
@@ -1122,11 +1154,12 @@ private struct TVShowDetailScrollView: View {
             }
             .padding(.top, .dsSpaceXXXL)
             .frame(maxWidth: .infinity)
+          } else if usesShelf {
+            seasonShelf
           } else {
             seasonList(proxy: proxy)
           }
         }
-        .frame(maxWidth: horizontalSizeClass == .regular ? 720 : .infinity)
         .frame(maxWidth: .infinity, alignment: .center)
       }
     }
@@ -1277,6 +1310,8 @@ private struct TVShowDetailScrollView: View {
   /// See the tvOS page: seasons, counts and the resume target are re-read, not trusted.
   private func reloadForNewCeiling() {
     seasons = []
+    showSummary = nil
+    selectedSeasonIndex = nil
     resume = nil
     error = nil
     if isLoading { reloadRequested = true } else { Task { await load() } }
@@ -1286,6 +1321,7 @@ private struct TVShowDetailScrollView: View {
     guard !isLoading else { return }
     if appState.isDemoMode {
       seasons = DemoData.seasons(for: show.id)
+      showSummary = DemoData.showSummary(for: show.id)
       await resolveResume()
       return
     }
@@ -1305,6 +1341,7 @@ private struct TVShowDetailScrollView: View {
       showLog.info("load: got \(resp.seasons.count) seasons")
       guard version == appState.profileContentVersion else { reloadRequested = true; return }
       seasons = resp.seasons
+      showSummary = resp.summary
       error = nil
       await resolveResume()
     } catch {
@@ -1337,6 +1374,8 @@ private struct TVShowDetailScrollView: View {
 
 #if !os(tvOS)
 private struct iOSSeasonSection: View {
+  enum Layout { case rows, shelf }
+
   @Environment(AppState.self) private var appState
   let show: TVShow
   let season: TVSeason
@@ -1347,6 +1386,7 @@ private struct iOSSeasonSection: View {
   var allSeasons: [TVSeason] = []
   /// Called when the USER expands this season, so the page can scroll it into view.
   var onExpand: (() -> Void)? = nil
+  var layout: Layout = .rows
 
   @State private var episodes: [ItemSummary] = []
   @State private var isLoading = false
@@ -1358,7 +1398,8 @@ private struct iOSSeasonSection: View {
 
   init(show: TVShow, season: TVSeason, library: Library,
        highlightEpisodeID: String? = nil, highlightSeason: Int? = nil,
-       allSeasons: [TVSeason] = [], onExpand: (() -> Void)? = nil) {
+       allSeasons: [TVSeason] = [], onExpand: (() -> Void)? = nil, layout: Layout = .rows) {
+    self.layout = layout
     self.show = show
     self.season = season
     self.library = library
@@ -1373,14 +1414,85 @@ private struct iOSSeasonSection: View {
     // one's .task fired its own episode request: 20 simultaneous fetches on a 20-season
     // show. tvOS had the correct form and the fix never reached here — which is precisely
     // why the rule now has exactly one definition rather than two.
-    self._isExpanded = State(initialValue: SeasonExpansionStore.isExpanded(
+    self._isExpanded = State(initialValue: layout == .shelf || SeasonExpansionStore.isExpanded(
       season: season.seasonNumber,
       showID: show.id,
       allSeasons: allSeasons.map(\.seasonNumber),
       highlightSeason: highlightSeason))
   }
 
+  private func episodeDestination(index: Int, isHighlighted: Bool) -> some View {
+    let seasonIdx = allSeasons.firstIndex(where: { $0.seasonNumber == season.seasonNumber }) ?? 0
+    return EpisodeDetailView(
+      episodes: episodes,
+      initialIndex: index,
+      show: show,
+      library: library,
+      allSeasons: allSeasons,
+      currentSeasonIndex: seasonIdx,
+      autoPlay: isHighlighted
+    )
+  }
+
+  private var shelfBody: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if isLoading && episodes.isEmpty {
+        ProgressView("Loading").padding(.vertical, .dsSpaceLG).frame(maxWidth: .infinity)
+          .accessibilityLabel("Loading episodes, please wait")
+      } else {
+        if let error, episodes.isEmpty { errorRow(error) }
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: .dsSpaceMD) {
+            ForEach(Array(episodes.enumerated()), id: \.offset) { index, ep in
+              let isHighlighted = ep.id == highlightEpisodeID
+              NavigationLink {
+                episodeDestination(index: index, isHighlighted: isHighlighted)
+              } label: {
+                iOSEpisodeShelfCard(ep: ep, fallbackNumber: index + 1, isHighlighted: isHighlighted)
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier(A11y.ShowPage.episodeCard(index))
+            }
+          }
+          .padding(.horizontal, .dsSpaceLG)
+          .padding(.vertical, .dsSpaceXS)
+        }
+      }
+    }
+  }
+
+  private func errorRow(_ message: String) -> some View {
+    HStack {
+      Text(message)
+        .font(.footnote)
+        .foregroundStyle(Color.dsTextMuted)
+      Spacer()
+      Button("Retry") {
+        episodeLoadTask?.cancel()
+        episodeLoadTask = Task { await load() }
+      }
+      .font(.footnote)
+      .foregroundStyle(Color.dsAccent)
+    }
+    .padding(.horizontal, .dsSpaceLG)
+    .padding(.vertical, .dsSpaceMD)
+  }
+
   var body: some View {
+    if layout == .shelf {
+      shelfBody
+        .task { await load() }
+        .onChange(of: appState.profileContentVersion) {
+          episodes = []
+          error = nil
+          if isLoading { reloadRequested = true } else { Task { await load() } }
+        }
+    } else {
+      rowsBody
+    }
+  }
+
+  private var rowsBody: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button {
         withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
@@ -1422,40 +1534,15 @@ private struct iOSSeasonSection: View {
           ProgressView("Loading").padding(.vertical, .dsSpaceLG).frame(maxWidth: .infinity)
             .accessibilityLabel("Loading episodes, please wait")
         } else {
-          if let error, episodes.isEmpty {
-            HStack {
-              Text(error)
-                .font(.footnote)
-                .foregroundStyle(Color.dsTextMuted)
-              Spacer()
-              Button("Retry") {
-                episodeLoadTask?.cancel()
-                episodeLoadTask = Task { await load() }
-              }
-              .font(.footnote)
-              .foregroundStyle(Color.dsAccent)
-            }
-            .padding(.horizontal, .dsSpaceLG)
-            .padding(.vertical, .dsSpaceMD)
-          }
+          if let error, episodes.isEmpty { errorRow(error) }
           // Keyed on position, not ep.id — see the tvOS episode list. A duplicate id
           // hides an episode without any visible error.
           ForEach(Array(episodes.enumerated()), id: \.offset) { index, ep in
             let isHighlighted = ep.id == highlightEpisodeID
-            // FIX-2: compute season index so EpisodeDetailView can cross seasons
-            let seasonIdx = allSeasons.firstIndex(where: { $0.seasonNumber == season.seasonNumber }) ?? 0
             NavigationLink {
-              EpisodeDetailView(
-                episodes: episodes,
-                initialIndex: index,
-                show: show,
-                library: library,
-                allSeasons: allSeasons,
-                currentSeasonIndex: seasonIdx,
-                autoPlay: isHighlighted
-              )
+              episodeDestination(index: index, isHighlighted: isHighlighted)
             } label: {
-              iOSEpisodeRow(ep: ep, isHighlighted: isHighlighted)
+              iOSEpisodeRow(ep: ep, fallbackNumber: index + 1, isHighlighted: isHighlighted)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1520,68 +1607,147 @@ private struct iOSSeasonSection: View {
 
 #if !os(tvOS)
 private struct iOSEpisodeRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let ep: ItemSummary
+  let fallbackNumber: Int
   var isHighlighted: Bool = false
 
-  var body: some View {
-    HStack(spacing: .dsSpaceMD) {
-      Text(ep.episodeNumber.map { "E\($0)" } ?? "–")
-        .font(.caption.weight(.semibold).monospacedDigit())
-        .foregroundStyle(isHighlighted ? Color.dsAccent : .white.opacity(0.75))
-        .frame(width: 32, alignment: .center)
+  private var thumbnail: some View {
+    EpisodeThumbnail(episode: ep, fallbackNumber: fallbackNumber)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        ["Episode \(EpisodeText.number(for: ep, fallback: fallbackNumber))", EpisodeText.progressDescription(for: ep)]
+          .compactMap { $0 }
+          .joined(separator: ", "))
+  }
 
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
-          Text(ep.title)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.white)
-            .lineLimit(2)
-          if isHighlighted {
-            Image(systemName: "play.circle.fill")
-              .font(.caption)
-              .foregroundStyle(Color.dsAccent)
-              .accessibilityLabel("Resume here")
+  private var texts: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 6) {
+        Text(ep.title)
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(isHighlighted ? Color.dsAccentText : .white)
+          .fixedSize(horizontal: false, vertical: true)
+        if isHighlighted {
+          Image(systemName: "play.circle.fill")
+            .font(.caption)
+            .foregroundStyle(Color.dsAccentText)
+            .accessibilityLabel("Resume here")
+        }
+      }
+
+      if let dur = ep.durationSeconds, dur > 0 {
+        Text(RunLength.text(seconds: dur))
+          .font(.caption)
+          .foregroundStyle(.white.opacity(0.75))
+      }
+    }
+  }
+
+  var body: some View {
+    Group {
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: .dsSpaceSM) {
+          thumbnail
+          HStack(alignment: .top, spacing: .dsSpaceSM) {
+            texts
+            Spacer(minLength: 0)
+            DownloadedRowGlyph(itemID: ep.id)
           }
         }
-
-        if let dur = ep.durationSeconds, dur > 0 {
-          Text(formatDuration(dur))
+      } else {
+        HStack(spacing: .dsSpaceMD) {
+          thumbnail
+            .frame(width: 128)
+          texts
+          Spacer(minLength: 0)
+          DownloadedRowGlyph(itemID: ep.id)
+          Image(systemName: "chevron.right")
             .font(.caption)
-            .foregroundStyle(.white.opacity(0.75))
+            .foregroundStyle(.white.opacity(0.3))
+            .accessibilityHidden(true)
         }
       }
-
-      Spacer()
-
-      // TASK-983 · FR-041: a downloaded episode says so in its row.
-      DownloadedRowGlyph(itemID: ep.id)
-
-      // One rule for every progress indicator (FR-020): PlaybackProgress.cardIndicator.
-      switch PlaybackProgress.cardIndicator(for: ep.progress) {
-      case .none:
-        EmptyView()
-      case .watchedBadge:
-        Image(systemName: "checkmark.circle.fill")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(Color.dsSuccess)
-          .frame(width: 20, height: 20)
-          .accessibilityLabel("Watched")
-      case .bar(let frac):
-        iOSCircularProgress(fraction: frac)
-          .frame(width: 20, height: 20)
-          .accessibilityLabel("\(Int(frac * 100)) percent watched")
-      }
-
-      Image(systemName: "chevron.right")
-        .font(.caption)
-        .foregroundStyle(.white.opacity(0.3))
-        .accessibilityHidden(true)
     }
     .frame(minHeight: 44)
     .accessibilityElement(children: .combine)
     .padding(.horizontal, .dsSpaceLG)
     .padding(.vertical, 10)
     .downloadStatus(itemID: ep.id, showsBadge: false)
+  }
+}
+
+private struct iOSEpisodeShelfCard: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let ep: ItemSummary
+  let fallbackNumber: Int
+  var isHighlighted: Bool = false
+
+  static let width: CGFloat = 280
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .dsSpaceXS) {
+      EpisodeThumbnail(episode: ep, fallbackNumber: fallbackNumber)
+      Text(ep.title)
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(isHighlighted ? Color.dsAccentText : .white)
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+        .fixedSize(horizontal: false, vertical: true)
+      if let dur = ep.durationSeconds, dur > 0 {
+        Text(RunLength.text(seconds: dur))
+          .font(.caption)
+          .foregroundStyle(.white.opacity(0.75))
+      }
+    }
+    .frame(width: Self.width, alignment: .topLeading)
+    .frame(minHeight: 44, alignment: .top)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(EpisodeText.accessibilityLabel(for: ep, fallbackNumber: fallbackNumber))
+    .downloadStatus(itemID: ep.id, showsBadge: false)
+  }
+}
+
+private struct iOSShowSynopsis: View {
+  let text: String
+  @State private var expanded = false
+  @State private var fullHeight: CGFloat = 0
+  @State private var shownHeight: CGFloat = 0
+
+  private var canExpand: Bool { expanded || fullHeight > shownHeight + 1 }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(text)
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.85))
+        .lineLimit(expanded ? nil : 3)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+        .background(
+          Text(text)
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+        )
+        .accessibilityIdentifier(A11y.ShowPage.synopsis)
+      if canExpand {
+        Button {
+          withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+        } label: {
+          Text(expanded ? "Less" : "More")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.dsAccentText)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(expanded ? "Show less of the synopsis" : "Show more of the synopsis")
+        .accessibilityIdentifier(A11y.ShowPage.synopsisToggle)
+      }
+    }
   }
 }
 #endif  // !os(tvOS)
@@ -1704,28 +1870,6 @@ private struct EpisodeDetailView: View {
   }
 }
 #endif
-
-// Shared duration formatter used by episode row views in this file (TASK-507).
-private func formatDuration(_ seconds: Int) -> String {
-  let h = seconds / 3600
-  let m = (seconds % 3600) / 60
-  if h > 0 { return "\(h)h \(m)m" }
-  return "\(m)m"
-}
-
-private struct iOSCircularProgress: View {
-  let fraction: Double
-
-  var body: some View {
-    ZStack {
-      Circle().stroke(Color.white.opacity(0.2), lineWidth: 2)
-      Circle()
-        .trim(from: 0, to: fraction)
-        .stroke(Color.dsAccent, lineWidth: 2)
-        .rotationEffect(.degrees(-90))
-    }
-  }
-}
 
 // MARK: - TV Show Metadata Fixer Sheet
 

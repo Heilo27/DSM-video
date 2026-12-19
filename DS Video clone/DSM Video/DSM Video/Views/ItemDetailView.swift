@@ -419,26 +419,13 @@ struct ItemDetailView: View {
 
   @ViewBuilder
   private var tvMetadataLine: some View {
-    if let line = tvMetadataText {
+    if let line = metadataText {
       Text(line)
         .font(.dsTVLabel)
         .foregroundStyle(.white.opacity(0.78))
         .lineLimit(1)
         .accessibilityLabel(metadataAccessibilityLabel ?? line)
     }
-  }
-
-  private var tvMetadataText: String? {
-    guard let d = detail else { return nil }
-    var parts: [String] = []
-    if let year = d.year { parts.append(String(year)) }
-    if let seconds = d.durationSeconds, seconds > 0 { parts.append(formatDuration(seconds)) }
-    if let contentRating = d.contentRating, !contentRating.isEmpty { parts.append(contentRating) }
-    if let starRating = d.rating, starRating > 0 { parts.append("\u{2605} " + String(format: "%.1f", starRating)) }
-    if !d.qualityBadges.isEmpty { parts.append(d.qualityBadges.joined(separator: " ")) }
-    let genres = d.genres ?? []
-    if !genres.isEmpty { parts.append(genres.prefix(3).joined(separator: ", ")) }
-    return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
   }
 
   private func focusRetry() async {
@@ -696,10 +683,7 @@ struct ItemDetailView: View {
   @ViewBuilder
   private var contentPanel: some View {
     VStack(alignment: .leading, spacing: 14) {
-          // Metadata pills
-          if detail != nil {
-            metadataPills
-          }
+          metadataLine
 
           // iOS: action buttons row. Play + Start Over FLEX to share the available
           // width (was fixed 200pt each, which overflowed the panel); the icon
@@ -995,94 +979,30 @@ struct ItemDetailView: View {
     }
   }
 
-  // MARK: - Metadata Pills
+  // MARK: - Metadata
+
+  private var metadataText: String? {
+    detail.flatMap { DetailMetadataLine.text(for: $0) }
+  }
 
   private var metadataAccessibilityLabel: String? {
-    let genres = detail?.genres ?? []
-    let label = [
-      detail?.year.map { String($0) },
-      detail?.durationSeconds.flatMap { $0 > 0 ? formatDuration($0) : nil },
-      detail?.contentRating.flatMap { $0.isEmpty ? nil : $0 },
-      detail?.rating.flatMap { $0 > 0 ? "Rating \(String(format: "%.1f", $0)) out of 10" : nil },
-      { let b = detail?.qualityBadges ?? []; return b.isEmpty ? nil : b.joined(separator: ", ") }(),
-      genres.isEmpty ? nil : genres.joined(separator: ", ")
-    ].compactMap { $0 }.joined(separator: ", ")
-    return label.isEmpty ? nil : label
+    detail.flatMap { DetailMetadataLine.accessibilityLabel(for: $0) }
   }
 
   #if !os(tvOS)
   @ViewBuilder
-  private var metadataPills: some View {
-    let year = detail?.year
-    let contentRating = detail?.contentRating
-    let starRating = detail?.rating
-    let genres = detail?.genres ?? []
-    let durationSeconds = detail?.durationSeconds
-
-    if year != nil || contentRating != nil || starRating != nil || !genres.isEmpty || durationSeconds != nil {
-      pillContainer {
-        HStack(spacing: .dsSpaceSM) {
-          if let year {
-            MetadataPill(text: String(year))
-          }
-          if let secs = durationSeconds, secs > 0 {
-            MetadataPill(text: formatDuration(secs))
-          }
-          if let contentRating, !contentRating.isEmpty {
-            MetadataPill(text: contentRating)
-          }
-          // Guard > 0: items with no rating data come back as 0.0, which would
-          // otherwise render an empty "0.0" star pill.
-          if let starRating, starRating > 0 {
-            HStack(spacing: 3) {
-              Image(systemName: "star.fill")
-                .foregroundStyle(Color.dsWarning)
-                .font(.itemDetailPill)
-                .accessibilityHidden(true)
-              Text(String(format: "%.1f", starRating))
-                .foregroundStyle(.white.opacity(0.85))
-                .font(.itemDetailPill)
-                .accessibilityLabel("Rating: \(String(format: "%.1f", starRating)) out of 10")
-            }
-            .padding(.horizontal, PillMetrics.horizontal)
-            .padding(.vertical, PillMetrics.vertical)
-            .background(Color.dsSurfaceRaised)
-            .clipShape(Capsule())
-          }
-          // TASK-728: quality/format badges (4K / HEVC / 5.1 / Atmos-ready), accent-
-          // tinted so they read as a distinct class from the neutral metadata pills.
-          if let d = detail {
-            ForEach(d.qualityBadges, id: \.self) { badge in
-              QualityBadge(text: badge)
-            }
-          }
-          ForEach(shownGenres(genres), id: \.self) { genre in
-            MetadataPill(text: genre)
-          }
-        }
-        .padding(.vertical, .dsSpaceXXS)
-      }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(metadataAccessibilityLabel ?? "")
+  private var metadataLine: some View {
+    if let line = metadataText {
+      Text(line)
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.85))
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(metadataAccessibilityLabel ?? line)
     }
   }
-
-  private func pillContainer<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    ScrollView(.horizontal, showsIndicators: false) { content() }
-  }
-
-  private func shownGenres(_ genres: [String]) -> [String] {
-    genres
-  }
   #endif
-
-  private func formatDuration(_ seconds: Int) -> String {
-    let hours = seconds / 3600
-    let minutes = (seconds % 3600) / 60
-    if hours > 0 { return "\(hours)h \(minutes)m" }
-    if minutes > 0 { return "\(minutes)m" }
-    return "\(seconds)s"
-  }
 
   // MARK: - Download Icon Button
 
@@ -1643,55 +1563,6 @@ private struct MetadataFixerSheet: View {
     } catch {
       self.error = (error as? APIError)?.userMessage ?? "Failed to apply."
     }
-  }
-}
-#endif
-
-// MARK: - Metadata Pill
-
-#if !os(tvOS)
-private enum PillMetrics {
-  static let horizontal: CGFloat = 10
-  static let vertical: CGFloat = 5
-}
-
-private extension Font {
-  static var itemDetailPill: Font {
-    .caption.weight(.medium)
-  }
-}
-
-private struct MetadataPill: View {
-  let text: String
-
-  var body: some View {
-    Text(text)
-      .font(.itemDetailPill)
-      .foregroundStyle(.white.opacity(0.85))
-      .padding(.horizontal, PillMetrics.horizontal)
-      .padding(.vertical, PillMetrics.vertical)
-      .background(Color.dsSurfaceRaised)
-      .clipShape(Capsule())
-  }
-}
-
-/// Accent-outlined pill for media quality/format badges (4K, HEVC, 5.1, Atmos-ready).
-/// Visually distinct from the neutral MetadataPill so format capability reads at a glance.
-private struct QualityBadge: View {
-  let text: String
-
-  private static var font: Font { .caption2.weight(.bold) }
-  private static let horizontalPadding: CGFloat = 9
-  private static let verticalPadding: CGFloat = .dsSpaceXS
-
-  var body: some View {
-    Text(text)
-      .font(Self.font)
-      .foregroundStyle(Color.dsAccent)
-      .padding(.horizontal, Self.horizontalPadding)
-      .padding(.vertical, Self.verticalPadding)
-      .overlay(Capsule().stroke(Color.dsAccent.opacity(0.6), lineWidth: 1))
-      .clipShape(Capsule())
   }
 }
 #endif

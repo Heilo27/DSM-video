@@ -59,6 +59,18 @@ enum SeasonExpansionStore {
     UserDefaults.standard.set([season], forKey: key(showID: showID))
   }
 
+  static func initialSelectionIndex(showID: String, seasonNumbers: [Int], highlightSeason: Int?) -> Int? {
+    guard !seasonNumbers.isEmpty else { return nil }
+    if let wanted = highlightSeason, let match = seasonNumbers.firstIndex(of: wanted) {
+      return match
+    }
+    if let stored = storedSelection(showID: showID),
+       let match = seasonNumbers.firstIndex(where: { stored.contains($0) }) {
+      return match
+    }
+    return seasonNumbers.indices.min { seasonNumbers[$0] < seasonNumbers[$1] }
+  }
+
   /// Whether a season should start expanded: the user's stored choice when they have one,
   /// otherwise the default rule.
   ///

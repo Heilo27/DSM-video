@@ -202,7 +202,19 @@ account has more than one profile or can manage them), Server, then the settings
 (Addresses, Downloads, Apple TV pairing, Help, Support, About), and Sign Out last. The Server section holds
 Connected to, Signed in as, the Diagnostic Log and the server settings. The subtitle setting that adds a dark
 band is named "Subtitle Background". Signing out asks "Sign out?" first.
-*Derivation:* Ryan, 2026-12-19, approval to bring the new Apple TV design to iPhone and iPad. Extends FR-309 and FR-310.
+A movie or episode page shows one plain details line under the title, year, length, rating and genres separated
+by " · " (for example "2023 · 50m · TV-14 · Drama, Mystery"), with no capsules; a part missing from the title
+is left out, and the line is spoken as one sentence by VoiceOver. A show page shows the show's synopsis under the
+year and season line (nothing and no gap when the library has none); a synopsis longer than three lines is cut
+there and a "More" button of at least 44 points opens the rest ("Less" closes it). Every episode shows 16:9 art
+(a placeholder when it has none), its number, title and length, a progress bar on the art for a part-watched
+episode and the watched badge for a finished one, all using the same progress rule as Apple TV. On iPhone and on
+iPad at compact width the episodes are rows under a collapsible season heading, as before. On iPad at regular
+width they are one horizontal shelf of 16:9 cards for the selected season, with season tabs of at least 44 points
+only when the show has more than one season; the page opens on the remembered season, or on the Resume season
+when none is remembered, and the viewer's choice is remembered. At the largest accessibility text size a row
+stacks its art above its text and nothing is cut off.
+*Derivation:* Ryan, 2026-12-19, approval to bring the new Apple TV design to iPhone and iPad. Extends FR-309, FR-310 and FR-311.
 
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the

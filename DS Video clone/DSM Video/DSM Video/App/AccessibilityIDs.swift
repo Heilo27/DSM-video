@@ -76,6 +76,7 @@ enum A11y {
     static let fixInfoButton = "showPage.fixInfo"
     static let moreButton = "showPage.more"
     static let synopsis = "showPage.synopsis"
+    static let synopsisToggle = "showPage.synopsisToggle"
     static func seasonTab(_ index: Int) -> String { "showPage.season.\(index)" }
     static func episodeCard(_ index: Int) -> String { "showPage.episode.\(index)" }
   }
