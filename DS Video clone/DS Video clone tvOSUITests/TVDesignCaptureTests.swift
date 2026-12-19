@@ -93,9 +93,10 @@ final class TVDesignCaptureTests: XCTestCase {
     let app = launch(["-DSShotScreen", "showDetail"])
     Thread.sleep(forTimeInterval: 6)
     tap(.select, settle: 9)
-    tap(.up, settle: 0.7)
+    tap(.up, settle: 0.8)
     shoot("07-player-controls")
-    tap(.up, settle: 0.5)
+    tap(.down, settle: 0.5)
+    _ = press(.right, limit: 10, app: app) { $0.label == "Subtitles and Audio" }
     shoot("08-player-top-row")
     tap(.select, settle: 2)
     shoot("09-player-tracks")

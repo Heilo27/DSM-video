@@ -50,6 +50,7 @@ struct GestureVideoPlayer: View {
     var itemID: String = ""
     var itemTitle: String = ""
     var itemYear: Int? = nil
+    var episodeLine: String? = nil
     /// The title's poster (else backdrop) for the Now Playing surface (FR-058, TASK-965).
     /// Nil = no artwork; the other Now Playing fields are unaffected.
     var artworkURL: URL? = nil
@@ -187,8 +188,6 @@ struct GestureVideoPlayer: View {
 
     private let skipForwardSeconds: Double = 15
     private let skipBackwardSeconds: Double = 15
-    // TASK-734: d-pad left/right seek step on tvOS. Kept symmetric and small for
-    // fine-scrubbing; named so it sits alongside the skip-button constants.
 
     enum SkipDirection {
         case backward, forward
@@ -196,22 +195,8 @@ struct GestureVideoPlayer: View {
 
     #if os(tvOS)
     @FocusState private var focusedControl: TVFocusField?
-    // Every rendered tvOS control needs a case here. The transport row previously had
-    // five buttons and ONE focus target (playPause), so skip-to-start, ±15s and
-    // skip-to-end were decorative — the same defect that made speed/captions
-    // unreachable, surviving in a second place because the earlier fix was applied
-    // per-button instead of to the row.
-    // THIRD occurrence of the same defect. Every case below MUST satisfy all three:
-    //   1. bound to a view with .focused($focusedControl, equals: .case)
-    //   2. reachable — some (direction, field) pair in handleTVMoveCommand assigns it
-    //   3. actionable — a case in handleTVSelectPress, or Select falls through to play/pause
-    // `skipIntro` previously existed here and satisfied none of them: the case was added
-    // by the fix meant to close this bug and never wired to anything.
-    // errorRetry / errorDismiss (TASK-1037) are the error screen's two buttons. They rendered
-    // with no binding, so a remote user on a failed playback had nothing the d-pad could reach.
-    enum TVFocusField { case playPause, captions, speed, hidden,
-                        skipStart, back15, forward15, skipEnd, skipIntro,
-                        close, goToShow, errorRetry, errorDismiss }
+    enum TVFocusField { case scrubber, skipStart, back15, playPause, forward15, skipEnd,
+                        captions, speed, episodes, skipIntro, hidden, errorRetry, errorDismiss }
     #endif
 
     @Environment(\.scenePhase) private var scenePhase
@@ -321,7 +306,7 @@ struct GestureVideoPlayer: View {
             if newValue {
                 controlsInteractive = true
                 #if os(tvOS)
-                focusedControl = .playPause
+                focusedControl = .scrubber
                 #endif
             } else {
                 controlsHideTask?.cancel()
@@ -338,17 +323,14 @@ struct GestureVideoPlayer: View {
             applyRemoteCommandAvailability()
         }
         #if os(tvOS)
-        // When a failure appears, put focus on its first live button; when it clears, hand
-        // focus back to where the screen was before.
         .onChange(of: playerError) { _, newValue in
             if let err = newValue {
+                showCaptionsPicker = false
                 focusedControl = retryOffered(for: err) ? .errorRetry : .errorDismiss
             } else {
-                focusedControl = showControls ? .playPause : .hidden
+                focusedControl = showControls ? .scrubber : .hidden
             }
         }
-        // Retry is hidden while reconnecting and comes back if the reconnect fails, so the
-        // first live button changes under a failure that is already on screen (TASK-991).
         .onChange(of: reconnecting) { _, _ in
             if let err = playerError {
                 focusedControl = retryOffered(for: err) ? .errorRetry : .errorDismiss
@@ -405,28 +387,24 @@ struct GestureVideoPlayer: View {
             }
         #else
         return base
-            .sheet(isPresented: $showCaptionsPicker) {
-                if let player {
-                    SubtitleAudioPickerView(
-                        player: player,
-                        chapters: chapters,
-                        subtitles: subtitles,
-                        onOffsetChange: { offset in subtitleOffsetSeconds = offset; onSubtitleOffsetChange?(offset) },
-                        onSeekToChapter: { t in seek(to: t) }
-                    )
-                }
-            }
-            #if os(tvOS)
             .onPlayPauseCommand { togglePlayPause() }
             .onMoveCommand { direction in handleTVMoveCommand(direction: direction) }
-            // Menu dismisses the topmost layer, not the whole player.
-            //
-            // Controls auto-show on ANY d-pad press, so nudging the remote put the overlay
-            // up; pressing Menu to undo that then tore down the entire player and lost the
-            // playback session. Standard tvOS behaviour is for Menu to back out one level
-            // at a time — hide the controls first, and only exit if they were already
-            // hidden (which is what the user means by Menu on a bare video).
+            .onChange(of: showCaptionsPicker) { _, isOpen in
+                if !isOpen && showControls {
+                    focusedControl = .captions
+                    scheduleHideControls()
+                }
+            }
+            .onChange(of: showSkipIntroNow) { _, showing in
+                if !showing && focusedControl == .skipIntro {
+                    focusedControl = .scrubber
+                }
+            }
             .onExitCommand {
+                if playerError == nil && showCaptionsPicker {
+                    showCaptionsPicker = false
+                    return
+                }
                 switch Self.menuAction(playerError: playerError, controlsShowing: showControls) {
                 case .hideControls:
                     hideControlsTask?.cancel()
@@ -434,15 +412,24 @@ struct GestureVideoPlayer: View {
                 case .exitPlayer:
                     dismiss()
                 case .dismissError:
-                    // The same exit the failure screen's Dismiss button takes.
                     if let onDismiss { onDismiss() } else { dismiss() }
                 }
             }
-            #endif
         #endif
     }
 
     // MARK: - Player ZStack
+
+    @ViewBuilder
+    private func controlsLayer(geometry: GeometryProxy) -> some View {
+        #if os(tvOS)
+        tvControlsOverlay
+            .disabled(showCaptionsPicker)
+            .opacity(showCaptionsPicker ? 0.35 : 1)
+        #else
+        controlsOverlay(geometry: geometry)
+        #endif
+    }
 
     @ViewBuilder
     private func playerZStack(geometry: GeometryProxy) -> some View {
@@ -494,13 +481,16 @@ struct GestureVideoPlayer: View {
                 .accessibilityHidden(true)
             #endif
 
-            // Controls overlay
-            controlsOverlay(geometry: geometry)
+            controlsLayer(geometry: geometry)
                 .opacity(showControls ? 1 : 0)
-                // Also suppressed on the error screen: a transport control behind the error
-                // overlay must not absorb a tap aimed at Retry or Dismiss.
                 .allowsHitTesting(controlsInteractive && playerError == nil)
                 .accessibilityHidden(!showControls || playerError != nil)
+
+            #if os(tvOS)
+            if showCaptionsPicker, playerError == nil, let player {
+                tvTracksPanelLayer(player: player)
+            }
+            #endif
 
             // Scrub preview
             if showScrubPreview {
@@ -721,6 +711,7 @@ struct GestureVideoPlayer: View {
 
     // MARK: - Controls Overlay
 
+    #if !os(tvOS)
     @ViewBuilder
     private func controlsOverlay(geometry: GeometryProxy) -> some View {
         VStack {
@@ -744,14 +735,6 @@ struct GestureVideoPlayer: View {
                         .background(Color.white.opacity(0.12), in: Circle())
                 }
                 .accessibilityLabel("Close")
-                #if os(tvOS)
-                .dsPlainButton()
-                .focused($focusedControl, equals: .close)
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .close ? 1.15 : 1.0)
-                .brightness(focusedControl == .close ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
 
                 if let goToShow = onGoToShow {
                     Button {
@@ -781,14 +764,6 @@ struct GestureVideoPlayer: View {
                         .background(Color.white.opacity(0.12), in: Capsule())
                     }
                     .accessibilityLabel("Go to TV show")
-                    #if os(tvOS)
-                    .dsPlainButton()
-                    .focused($focusedControl, equals: .goToShow)
-                    .focusEffectDisabled()
-                    .scaleEffect(focusedControl == .goToShow ? 1.15 : 1.0)
-                    .brightness(focusedControl == .goToShow ? 0.25 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                    #endif
                 }
 
                 Spacer()
@@ -839,14 +814,6 @@ struct GestureVideoPlayer: View {
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Subtitles and Audio")
-                    #if os(tvOS)
-                    .dsPlainButton()
-                    .focused($focusedControl, equals: .captions)
-                    .focusEffectDisabled()
-                    .scaleEffect(focusedControl == .captions ? 1.15 : 1.0)
-                    .brightness(focusedControl == .captions ? 0.25 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                    #endif
 
                     // Fill mode toggle (iOS only — Dynamic Island concern)
                     #if os(iOS)
@@ -867,26 +834,6 @@ struct GestureVideoPlayer: View {
                     #endif
 
                     // Playback speed button
-                    #if os(tvOS)
-                    Button {
-                        let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
-                        let currentIdx = speeds.firstIndex(where: { abs($0 - playbackRate) < 0.01 }) ?? 2
-                        let nextRate = speeds[(currentIdx + 1) % speeds.count]
-                        setPlaybackRate(nextRate)
-                    } label: {
-                        Text(playbackRate == 1.0 ? "1×" : String(format: "%.2g×", playbackRate))
-                            .font(.dsTVCaptionEmphasis)
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Playback speed: \(playbackRate == 1.0 ? "normal" : "\(playbackRate, specifier: "%.2g") times")")
-                    .dsPlainButton()
-                    .focused($focusedControl, equals: .speed)
-                    .focusEffectDisabled()
-                    .scaleEffect(focusedControl == .speed ? 1.15 : 1.0)
-                    .brightness(focusedControl == .speed ? 0.25 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                    #else
                     Menu {
                         ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { speed in
                             Button {
@@ -908,29 +855,10 @@ struct GestureVideoPlayer: View {
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Playback speed, \(playbackRate == 1.0 ? "normal" : "\(playbackRate, specifier: "%.2g") times")")
-                    #endif
                 }
             }
-            #if os(tvOS)
-            .focusSection()
-            #endif
-            // Same title-safe fix as the bottom transport row: tvOS needs 60pt
-            // horizontally. The trailing controls in this bar were sitting in the
-            // overscan region on a real TV for the same reason.
-            .padding(.horizontal, {
-                #if os(tvOS)
-                return 60.0
-                #else
-                return 20.0
-                #endif
-            }())
-            .padding(.top, {
-                #if os(tvOS)
-                return 40.0
-                #else
-                return videoFillMode == .fill ? max(geometry.safeAreaInsets.top, 8) : 8
-                #endif
-            }())
+            .padding(.horizontal, 20)
+            .padding(.top, videoFillMode == .fill ? max(geometry.safeAreaInsets.top, 8) : 8)
             .padding(.bottom, .dsSpaceLG)
             .background(
                 LinearGradient(
@@ -957,13 +885,6 @@ struct GestureVideoPlayer: View {
                 .dsPlainButton()
                 .accessibilityLabel("Skip to start")
                 .accessibilityAddTraits(.isButton)
-                #if os(tvOS)
-                .focused($focusedControl, equals: .skipStart)
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .skipStart ? 1.15 : 1.0)
-                .brightness(focusedControl == .skipStart ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
 
                 // Rewind 15s
                 Button {
@@ -981,13 +902,6 @@ struct GestureVideoPlayer: View {
                 .dsPlainButton()
                 .accessibilityLabel("Rewind \(Int(skipBackwardSeconds)) seconds")
                 .accessibilityAddTraits(.isButton)
-                #if os(tvOS)
-                .focused($focusedControl, equals: .back15)
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .back15 ? 1.15 : 1.0)
-                .brightness(focusedControl == .back15 ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
 
                 // Play / Pause
                 Button {
@@ -1003,17 +917,6 @@ struct GestureVideoPlayer: View {
                 .background(Color.white.opacity(0.15), in: Circle())
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
                 .accessibilityAddTraits(.isButton)
-                #if os(tvOS)
-                .focused($focusedControl, equals: .playPause)
-                // Matches its four siblings. Play/Pause was the DEFAULT focused control
-                // (showControls sets it) yet the only one in the row with no focus
-                // treatment — so the control holding focus most of the time was the one
-                // that looked least focused.
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .playPause ? 1.15 : 1.0)
-                .brightness(focusedControl == .playPause ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
 
                 // Forward 15s
                 Button {
@@ -1031,13 +934,6 @@ struct GestureVideoPlayer: View {
                 .dsPlainButton()
                 .accessibilityLabel("Forward \(Int(skipForwardSeconds)) seconds")
                 .accessibilityAddTraits(.isButton)
-                #if os(tvOS)
-                .focused($focusedControl, equals: .forward15)
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .forward15 ? 1.15 : 1.0)
-                .brightness(focusedControl == .forward15 ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
 
                 // Skip to end
                 Button {
@@ -1054,17 +950,7 @@ struct GestureVideoPlayer: View {
                 .dsPlainButton()
                 .accessibilityLabel("Skip to end")
                 .accessibilityAddTraits(.isButton)
-                #if os(tvOS)
-                .focused($focusedControl, equals: .skipEnd)
-                .focusEffectDisabled()
-                .scaleEffect(focusedControl == .skipEnd ? 1.15 : 1.0)
-                .brightness(focusedControl == .skipEnd ? 0.25 : 0)
-                .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                #endif
             }
-            #if os(tvOS)
-            .focusSection()
-            #endif
             Spacer()
 
             // Bottom controls — scrub bar only
@@ -1092,21 +978,7 @@ struct GestureVideoPlayer: View {
                         .accessibilityLabel("Skip intro")
                         .accessibilityAddTraits(.isButton)
                         .padding(.trailing, .dsSpaceXS)
-                        #if os(tvOS)
-                        // Was rendered with no focus binding at all: visible during every
-                        // episode intro and impossible to select with the remote.
-                        .focused($focusedControl, equals: .skipIntro)
-                        .focusEffectDisabled()
-                        .scaleEffect(focusedControl == .skipIntro ? 1.12 : 1.0)
-                        .brightness(focusedControl == .skipIntro ? 0.25 : 0)
-                        .animation(.easeInOut(duration: 0.15), value: focusedControl)
-                        #endif
                     }
-                    #if os(tvOS)
-                    // Own focus section so the transient Skip Intro row is reachable
-                    // without competing with the transport row below it.
-                    .focusSection()
-                    #endif
                 }
 
                 // Progress / scrub bar
@@ -1181,7 +1053,6 @@ struct GestureVideoPlayer: View {
                         }
                     }
                     #else
-                    // tvOS: progress bar only (no interactive Slider)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.3)).frame(height: 4)
@@ -1207,35 +1078,14 @@ struct GestureVideoPlayer: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                        // See the elapsed label: .fixedSize() before .frame(). The old
-                        // maxWidth: 70 was never enforced anyway, and on a 3-hour film
-                        // ("-2:59:59" at tvOS caption size) it would have clipped the
-                        // timestamp if it ever had been.
                         .fixedSize()
                         .frame(minWidth: 50, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
 
             }
-            // tvOS needs the 60pt title-safe inset horizontally, not just vertically.
-            // At 20pt this row sat 40pt inside the overscan region on each side, and a
-            // real TV clipped the trailing "-remaining" label off the right edge. The
-            // .padding(.bottom) below already branched for tvOS; the horizontal one was
-            // missed, so the bug only showed on a TV and never in the simulator.
-            .padding(.horizontal, {
-                #if os(tvOS)
-                return 60.0
-                #else
-                return 20.0
-                #endif
-            }())
-            .padding(.bottom, {
-                #if os(tvOS)
-                return 60.0
-                #else
-                return 40.0
-                #endif
-            }())
+            .padding(.horizontal, 20)
+            .padding(.bottom, 40)
             .background(
                 LinearGradient(
                     colors: [.clear, .black.opacity(0.7)],
@@ -1246,6 +1096,7 @@ struct GestureVideoPlayer: View {
             .contentShape(Rectangle())
         }
     }
+    #endif
 
     // MARK: - Indicator Overlays
 
@@ -1364,105 +1215,87 @@ struct GestureVideoPlayer: View {
     #endif
 
     #if os(tvOS)
-    private func handleTVSelectPress() {
-        // On the error screen Retry and Dismiss are real buttons and run their own actions.
-        // Select landing here means the focus sink still held focus; it must not toggle
-        // playback behind the error.
-        if playerError != nil { return }
-        // NOTE: the old "if isScrubbing { commitTVScrub(); return }" branch is gone.
-        //
-        // isScrubbing is now unreachable on tvOS — the interactive Slider and the drag
-        // gesture that set it are both #if os(iOS), and the d-pad scrub-preview mode was
-        // replaced by a direct ±15s skip. But while that mode existed, a single stray
-        // left/right press latched isScrubbing true, and this branch then swallowed EVERY
-        // Select: play/pause did nothing at all, with no visible reason, until the user
-        // backed out to the detail screen and re-entered. Reported from a real living
-        // room. Even with the cause removed, routing Select through a mode flag that only
-        // one code path can clear is a trap, so the branch goes with it — Select now
-        // always does the thing the focused control says it does.
-        if showControls {
-            // Route Select to whichever control actually holds focus. The focus sink
-            // swallows Select for the whole overlay, so without this the top-row
-            // buttons could be focused but never activated.
-            switch focusedControl {
-            case .captions:
-                showCaptionsPicker = true
-                hideControlsTask?.cancel()
-                return
-            case .speed:
-                let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
-                let currentIdx = speeds.firstIndex(where: { abs($0 - playbackRate) < 0.01 }) ?? 2
-                setPlaybackRate(speeds[(currentIdx + 1) % speeds.count])
-                scheduleHideControls()
-                return
-            case .skipStart:
-                seek(to: 0, tight: true)
-                currentTime = 0
-                scheduleHideControls()
-                return
-            case .back15:
-                let t = max(0, currentTime - skipBackwardSeconds)
-                seek(to: t)
-                currentTime = t
-                showSkipAnimation(direction: .backward)
-                scheduleHideControls()
-                return
-            case .forward15:
-                let t = min(duration, currentTime + skipForwardSeconds)
-                seek(to: t)
-                currentTime = t
-                showSkipAnimation(direction: .forward)
-                scheduleHideControls()
-                return
-            case .skipEnd:
-                let t = max(0, duration - 3)
-                seek(to: t, tight: true)
-                currentTime = t
-                scheduleHideControls()
-                return
-            case .skipIntro:
-                if let intro = introChapter {
-                    seek(to: intro.endSecs, tight: true)
-                    currentTime = intro.endSecs
-                    focusedControl = .playPause
-                }
-                scheduleHideControls()
-                return
-            case .close:
-                onProgressUpdate?(currentTime, duration)
-                onDismiss?()
-                return
-            case .goToShow:
-                if let goToShow = onGoToShow {
-                    onProgressUpdate?(currentTime, duration)
-                    onDismiss?()
-                    // Same 400ms deferral as the button body: dismissing the cover and
-                    // popping the NavigationLink on one runloop pass corrupts nav state.
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(400))
-                        goToShow()
-                    }
-                }
-                return
-            default:
-                break
-            }
-            togglePlayPause()
-            if isPlaying { scheduleHideControls() }
-        } else {
-            withAnimation(.easeInOut(duration: 0.25)) { showControls = true }
-            scheduleHideControls()
-        }
+    private static let tvButtonRowOrder: [TVFocusField] = [.skipStart, .back15, .playPause, .forward15, .skipEnd, .captions, .speed, .episodes]
+
+    private static let tvPlaybackSpeeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+
+    private var tvButtonRowFields: [TVFocusField] {
+        Self.tvButtonRowOrder.filter { $0 != .episodes || onGoToShow != nil }
     }
 
-    // TASK-663: interactive scrub. D-pad left/right moves a preview position without
-    // seeking; rapid presses accelerate the step (10s → 30s → 60s). The actual seek
-    // is debounced — it fires once after ~0.6s of no input, or immediately on Select.
-    // First press just reveals controls if they were hidden.
+    private var tvSpeedLabel: String {
+        playbackRate == 1.0 ? "1×" : String(format: "%.2g×", playbackRate)
+    }
+
+    private func revealTVControls() {
+        withAnimation(.easeInOut(duration: 0.25)) { showControls = true }
+        scheduleHideControls()
+    }
+
+    private func handleTVSelectPress() {
+        if playerError != nil || showCaptionsPicker { return }
+        guard showControls else {
+            revealTVControls()
+            return
+        }
+        let field = focusedControl ?? .hidden
+        focusedControl = field == .hidden ? .scrubber : field
+        activateTV(field == .hidden ? .scrubber : field)
+    }
+
+    private func activateTV(_ field: TVFocusField) {
+        if playerError != nil || showCaptionsPicker { return }
+        switch field {
+        case .scrubber, .playPause:
+            togglePlayPause()
+        case .skipStart:
+            seek(to: 0, tight: true)
+            currentTime = 0
+        case .back15:
+            tvSkip(by: -skipBackwardSeconds)
+        case .forward15:
+            tvSkip(by: skipForwardSeconds)
+        case .skipEnd:
+            let target = max(0, duration - 3)
+            seek(to: target, tight: true)
+            currentTime = target
+        case .captions:
+            hideControlsTask?.cancel()
+            showCaptionsPicker = true
+            return
+        case .speed:
+            let speeds = Self.tvPlaybackSpeeds
+            let currentIdx = speeds.firstIndex(where: { abs($0 - playbackRate) < 0.01 }) ?? 2
+            setPlaybackRate(speeds[(currentIdx + 1) % speeds.count])
+        case .episodes:
+            if let goToShow = onGoToShow {
+                onProgressUpdate?(currentTime, duration)
+                onDismiss?()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    goToShow()
+                }
+            }
+        case .skipIntro:
+            if let intro = introChapter {
+                seek(to: intro.endSecs, tight: true)
+            }
+            focusedControl = .scrubber
+        case .hidden, .errorRetry, .errorDismiss:
+            return
+        }
+        scheduleHideControls()
+    }
+
+    private func tvSkip(by delta: Double) {
+        guard duration > 0 else { return }
+        let target = max(0, min(duration, currentTime + delta))
+        currentTime = target
+        seek(to: target)
+        showSkipAnimation(direction: delta > 0 ? .forward : .backward)
+    }
+
     private func handleTVMoveCommand(direction: MoveCommandDirection) {
-        // The error screen owns the remote: only Retry and Dismiss are live, and the
-        // transport controls behind it must not take focus. Left/right chooses between the
-        // two; any other press just makes sure one of them holds focus.
         if let err = playerError {
             let retry = retryOffered(for: err)
             switch direction {
@@ -1475,126 +1308,267 @@ struct GestureVideoPlayer: View {
             }
             return
         }
-        // Up/down move focus between the transport row and the top action row
-        // (subtitles / playback speed). Without this the top row was unreachable:
-        // its buttons had no focus targets, so focus stayed pinned to play/pause.
-        if direction == .up || direction == .down {
-            guard showControls else {
-                withAnimation(.easeInOut(duration: 0.25)) { showControls = true }
-                scheduleHideControls()
-                return
-            }
-            hideControlsTask?.cancel()
-            // Vertical graph, top to bottom:
-            //   row 0: close / goToShow          (top-left actions)
-            //   row 1: captions / speed          (top-right actions)
-            //   row 2: skipIntro                 (only while showSkipIntro)
-            //   row 3: skipStart back15 playPause forward15 skipEnd
-            // Every case in TVFocusField must appear as a destination somewhere here,
-            // or its button is rendered-but-unreachable — the bug this row keeps hitting.
-            switch (direction, focusedControl) {
-            // Up out of the transport row → the Skip Intro pill when it's showing,
-            // otherwise straight to the top-right actions.
-            case (.up, .playPause), (.up, .hidden), (.up, .none),
-                 (.up, .skipStart), (.up, .back15), (.up, .forward15), (.up, .skipEnd):
-                focusedControl = showSkipIntroNow ? .skipIntro : .captions
-            case (.up, .skipIntro):
-                focusedControl = .captions
-            // Up from the top-right actions → the top-left actions (Close / Show).
-            case (.up, .captions), (.up, .speed):
-                focusedControl = .close
-            case (.up, .close), (.up, .goToShow):
-                break // already the top row
-            // Down from the top-left actions → top-right actions.
-            case (.down, .close), (.down, .goToShow):
-                focusedControl = .captions
-            case (.down, .captions), (.down, .speed):
-                focusedControl = showSkipIntroNow ? .skipIntro : .playPause
-            case (.down, .skipIntro):
+        if showCaptionsPicker { return }
+        guard showControls else {
+            revealTVControls()
+            return
+        }
+        let current = focusedControl ?? .hidden
+        switch current {
+        case .scrubber, .hidden:
+            switch direction {
+            case .left, .right:
+                guard !blockDpadSeek else { break }
+                focusedControl = .scrubber
+                tvSkip(by: direction == .right ? skipForwardSeconds : -skipBackwardSeconds)
+            case .up:
+                if showSkipIntroNow {
+                    focusedControl = .skipIntro
+                } else {
+                    focusedControl = .scrubber
+                }
+            case .down:
                 focusedControl = .playPause
-            // Down from play/pause enters the skip-button row. Left/right on play/pause is
-            // reserved for scrubbing (the common case), so it cannot double as the way in;
-            // down is the free axis and keeps the scrub gesture untouched.
-            case (.down, .playPause):
-                focusedControl = .back15
-            default:
+            @unknown default:
                 break
             }
-            scheduleHideControls()
-            return
-        }
-        guard direction == .left || direction == .right else { return }
-        guard !blockDpadSeek else { return }
-        guard showControls else {
-            withAnimation(.easeInOut(duration: 0.25)) { showControls = true }
-            scheduleHideControls()
-            return
-        }
-        // While focus is on the top action row, left/right moves between those
-        // buttons instead of scrubbing the timeline.
-        if focusedControl == .captions || focusedControl == .speed {
-            hideControlsTask?.cancel()
-            focusedControl = (direction == .right) ? .speed : .captions
-            scheduleHideControls()
-            return
-        }
-        // Same for the top-left action row (Close / Show).
-        if focusedControl == .close || focusedControl == .goToShow {
-            hideControlsTask?.cancel()
-            if onGoToShow != nil {
-                focusedControl = (direction == .right) ? .goToShow : .close
+        case .skipIntro:
+            if direction == .down { focusedControl = .scrubber }
+        case .errorRetry, .errorDismiss:
+            focusedControl = .scrubber
+        case .skipStart, .back15, .playPause, .forward15, .skipEnd, .captions, .speed, .episodes:
+            let fields = tvButtonRowFields
+            guard let idx = fields.firstIndex(of: current) else {
+                focusedControl = .playPause
+                break
             }
-            scheduleHideControls()
-            return
-        }
-        // And for the transport row. skipStart / forward15 / skipEnd previously had
-        // focus bindings but NO code path that assigned them: left/right here fell
-        // through to the seek below, so focus entered at back15 and could never move.
-        // Three rendered buttons were permanently dead.
-        if focusedControl == .skipStart || focusedControl == .back15
-            || focusedControl == .forward15 || focusedControl == .skipEnd {
-            hideControlsTask?.cancel()
-            let row: [TVFocusField] = [.skipStart, .back15, .playPause, .forward15, .skipEnd]
-            if let current = focusedControl, let idx = row.firstIndex(of: current) {
-                let next = direction == .right ? idx + 1 : idx - 1
-                if row.indices.contains(next) { focusedControl = row[next] }
+            switch direction {
+            case .left: focusedControl = fields[max(0, idx - 1)]
+            case .right: focusedControl = fields[min(fields.count - 1, idx + 1)]
+            case .up: focusedControl = .scrubber
+            case .down: break
+            @unknown default: break
             }
-            scheduleHideControls()
-            return
         }
-        guard duration > 0 else { return }
-
-        // Left/right is a direct 15-second skip. Always.
-        //
-        // It used to be a debounced scrub-preview: press repeatedly, watch a preview
-        // position slide, and 600ms after you stopped it committed a seek. That fought
-        // the focus engine for the same axis, which is why the transport row's buttons
-        // could not be reached — left/right could not both walk the row and scrub, so
-        // scrubbing won and four rendered buttons were dead. Reserving the axis for the
-        // one action people actually want from a d-pad (skip back / skip forward) makes
-        // the behaviour predictable and frees on-screen selection for everything else:
-        // up/down reaches captions, speed, and the transport buttons, and Select
-        // activates them.
-        //
-        // No acceleration ladder and no preview: one press, one 15s jump, seek issued
-        // immediately. The seek coalescer upstream already handles rapid repeats
-        // correctly (latest-wins with an in-flight guard), so holding the direction
-        // still scans quickly without a second debouncing mechanism layered on top.
-        hideControlsTask?.cancel()
-        let delta = direction == .right ? skipForwardSeconds : -skipBackwardSeconds
-        let target = max(0, min(duration, currentTime + delta))
-        currentTime = target
-        seek(to: target)
-        showSkipAnimation(direction: direction == .right ? .forward : .backward)
         scheduleHideControls()
     }
 
-    // Commit the previewed scrub position to an actual seek and exit scrub mode.
-    // commitTVScrub() lived here. It was dead twice over: nothing called it (its only
-    // caller was removed — see the note at the d-pad handler), and every isScrubbing
-    // write is inside #if os(iOS), so its `guard isScrubbing` could never pass on tvOS
-    // anyway. Removed with its state cluster (scrubCommitTask / lastScrubPressAt /
-    // scrubStepRepeat), none of which any live code wrote.
+    private func tvTracksPanelLayer(player: AVPlayer) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            TVTracksPanel(
+                player: player,
+                chapters: chapters,
+                subtitles: subtitles,
+                initialOffset: subtitleOffsetSeconds,
+                onOffsetChange: { offset in
+                    subtitleOffsetSeconds = offset
+                    onSubtitleOffsetChange?(offset)
+                },
+                onSeekToChapter: { t in seek(to: t) },
+                onClose: { showCaptionsPicker = false }
+            )
+            .frame(width: 700)
+        }
+        .ignoresSafeArea()
+        .transition(.move(edge: .trailing))
+    }
+
+    private var tvControlsOverlay: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            tvTitleBlock
+            if showSkipIntroNow, introChapter != nil {
+                tvSkipIntroRow
+            }
+            tvScrubber
+            tvButtonRowView
+        }
+        .padding(.horizontal, 80)
+        .padding(.bottom, 60)
+        .background(alignment: .bottom) { tvScrim }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea()
+    }
+
+    private var tvScrim: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0),
+                .init(color: Color.black.opacity(0.55), location: 0.35),
+                .init(color: Color.black.opacity(0.92), location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 640)
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var tvTitleBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let episodeLine, !episodeLine.isEmpty {
+                Text(episodeLine)
+                    .font(.dsTVLabel)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
+            }
+            Text(title)
+                .font(.dsTVTitle.weight(.bold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .shadow(color: .black.opacity(0.5), radius: 8, x: 0, y: 2)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var tvSkipIntroRow: some View {
+        HStack {
+            Spacer()
+            Button {
+                activateTV(.skipIntro)
+            } label: {
+                Text("Skip Intro")
+            }
+            .dsTVControl()
+            .focused($focusedControl, equals: .skipIntro)
+            .accessibilityLabel("Skip intro")
+        }
+    }
+
+    private var tvScrubber: some View {
+        VStack(spacing: 10) {
+            Button {
+                activateTV(.scrubber)
+            } label: {
+                tvScrubberBar(focused: focusedControl == .scrubber)
+            }
+            .dsPlainButton()
+            .focused($focusedControl, equals: .scrubber)
+            .focusEffectDisabled()
+            .accessibilityLabel("Playback position")
+            .accessibilityValue("\(formatTime(currentTime)) of \(formatTime(duration))")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: tvSkip(by: skipForwardSeconds)
+                case .decrement: tvSkip(by: -skipBackwardSeconds)
+                @unknown default: break
+                }
+            }
+
+            HStack {
+                Text(formatTime(currentTime))
+                    .font(.dsTVCaption.monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                Spacer()
+                Text("-\(formatTime(max(0, duration - currentTime)))")
+                    .font(.dsTVCaption.monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func tvScrubberBar(focused: Bool) -> some View {
+        let fraction = duration > 0 ? min(max(currentTime / duration, 0), 1) : 0
+        let barHeight: CGFloat = focused ? 22 : 14
+        let knob: CGFloat = 40
+        return GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.3)).frame(height: barHeight)
+                Capsule().fill(Color.white).frame(width: width * fraction, height: barHeight)
+                if duration > 0 {
+                    ForEach(chapters.dropFirst(), id: \.id) { chapter in
+                        Rectangle()
+                            .fill(Color.black.opacity(0.55))
+                            .frame(width: 3, height: barHeight)
+                            .offset(x: width * min(max(chapter.startSecs / duration, 0), 1))
+                    }
+                }
+                if focused {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: knob, height: knob)
+                        .shadow(color: .black.opacity(0.5), radius: 10, x: 0, y: 4)
+                        .offset(x: width * fraction - knob / 2)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .center)
+        }
+        .frame(height: 48)
+        .animation(.easeOut(duration: 0.15), value: focused)
+        .contentShape(Rectangle())
+    }
+
+    private func tvIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 32, weight: .semibold))
+            .frame(minWidth: 32)
+    }
+
+    private func tvLabeled(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .semibold))
+            Text(text)
+        }
+    }
+
+    private var tvButtonRowView: some View {
+        HStack(spacing: 16) {
+            Button { activateTV(.skipStart) } label: { tvIcon("backward.end.fill") }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .skipStart)
+                .accessibilityLabel("Skip to start")
+
+            Button { activateTV(.back15) } label: { tvIcon("gobackward.15") }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .back15)
+                .accessibilityLabel("Rewind 15 seconds")
+
+            Button { activateTV(.playPause) } label: { tvIcon(isPlaying ? "pause.fill" : "play.fill") }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .playPause)
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+
+            Button { activateTV(.forward15) } label: { tvIcon("goforward.15") }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .forward15)
+                .accessibilityLabel("Forward 15 seconds")
+
+            Button { activateTV(.skipEnd) } label: { tvIcon("forward.end.fill") }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .skipEnd)
+                .accessibilityLabel("Skip to end")
+
+            Spacer(minLength: 24)
+
+            Button { activateTV(.captions) } label: { tvLabeled("captions.bubble", "Subtitles and Audio") }
+                .dsTVControl()
+                .focused($focusedControl, equals: .captions)
+                .accessibilityLabel("Subtitles and Audio")
+
+            Button { activateTV(.speed) } label: { Text(tvSpeedLabel).frame(minWidth: 40) }
+                .dsTVControl(minWidth: 88)
+                .focused($focusedControl, equals: .speed)
+                .accessibilityLabel("Playback speed: \(playbackRate == 1.0 ? "normal" : "\(playbackRate, specifier: "%.2g") times")")
+
+            if onGoToShow != nil {
+                Button { activateTV(.episodes) } label: { tvLabeled("tv", "Episodes") }
+                    .dsTVControl()
+                    .focused($focusedControl, equals: .episodes)
+                    .accessibilityLabel("Go to TV show")
+            }
+        }
+        .focusSection()
+    }
     #endif
 
     // MARK: - Player Controls
@@ -2307,14 +2281,21 @@ struct GestureVideoPlayer: View {
     }
 
     private func scheduleHideControls() {
-        // TASK-211: Keep controls always visible when VoiceOver is running to prevent dead zones
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         guard !UIAccessibility.isVoiceOverRunning else { return }
         #endif
         hideControlsTask?.cancel()
+        #if os(tvOS)
+        let hideDelay = 5000
+        #else
+        let hideDelay = 2500
+        #endif
         hideControlsTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(2500))
+            try? await Task.sleep(for: .milliseconds(hideDelay))
             guard !Task.isCancelled else { return }
+            #if os(tvOS)
+            guard isPlaying, !showCaptionsPicker else { return }
+            #endif
             withAnimation(.easeInOut(duration: 0.3)) {
                 showControls = false
             }
@@ -2891,7 +2872,7 @@ struct AirPlayButton: UIViewRepresentable {
 
 // MARK: - Subtitle & Audio Picker
 
-/// Half-sheet picker for subtitle and audio track selection.
+#if !os(tvOS)
 private struct SubtitleAudioPickerView: View {
     let player: AVPlayer
     var chapters: [Chapter] = []
@@ -2912,9 +2893,7 @@ private struct SubtitleAudioPickerView: View {
         NavigationStack {
             contentView
                 .navigationTitle("Subtitles & Audio")
-                #if !os(tvOS)
                 .navigationBarTitleDisplayMode(.inline)
-                #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
@@ -2965,25 +2944,8 @@ private struct SubtitleAudioPickerView: View {
         }
     }
 
-    // TASK-828: match a server metadata entry to a live AVMediaSelectionOption.
-    // Forced tracks: prefer the AVFoundation forced characteristic, then language.
-    // Full tracks: language + NOT forced-characteristic. Language uses loose prefix
-    // matching because tags vary ("de" vs "de-DE").
     private func metadata(for option: AVMediaSelectionOption) -> Subtitle? {
-        let optForced = option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
-        let optLang = (option.extendedLanguageTag ?? option.locale?.identifier ?? "").lowercased()
-        func langMatches(_ meta: Subtitle) -> Bool {
-            let m = meta.language.lowercased()
-            guard m != "und", !m.isEmpty, !optLang.isEmpty else { return true }
-            return optLang == m || optLang.hasPrefix(m + "-") || m.hasPrefix(optLang)
-        }
-        // Exact display-name match wins when the server label matches AVFoundation's.
-        if let byName = subtitles.first(where: { !$0.isImage && $0.name == option.displayName }) {
-            return byName
-        }
-        return subtitles.first {
-            !$0.isImage && $0.forced == optForced && langMatches($0)
-        }
+        SubtitleTrackMatch.metadata(for: option, in: subtitles)
     }
 
     @ViewBuilder
@@ -3068,11 +3030,6 @@ private struct SubtitleAudioPickerView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(meta.name), image subtitles, not supported")
-        #if os(tvOS)
-        // Keep the row focusable so tvOS focus can traverse past it without a dead-end,
-        // but it performs no action.
-        .focusable(true)
-        #endif
     }
 
     @ViewBuilder
@@ -3192,6 +3149,8 @@ private struct SubtitleAudioPickerView: View {
         return String(format: "%d:%02d", m, s)
     }
 }
+
+#endif
 
 // MARK: - Preview
 
