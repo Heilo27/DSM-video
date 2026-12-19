@@ -130,6 +130,11 @@ enum A11y {
     static let serverUpdateDismiss = "shared.serverUpdate.dismiss"
   }
 
+  enum Diagnostics {
+    static let settingsRow = "settings.diagnosticLog"
+    static let entry = "diagnostics.entry"
+  }
+
   // MARK: - Profiles (FRD-002)
 
   /// Every profile control's identifier. Their one home; UIID.Profile in UITestSupport.swift mirrors them.

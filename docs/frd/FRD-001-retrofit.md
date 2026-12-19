@@ -97,6 +97,13 @@ labels; text scales at larger accessibility sizes without controls becoming unre
 animation is skipped when Reduce Motion is enabled.
 *Derivation:* iOS release notes, ACCESSIBILITY section.
 
+**FR-308 [STATED]** — *Readable diagnostics on the TV.* On Apple TV the diagnostic log opens full screen
+from Settings, not inside the Settings panel. The title, the filter buttons and every message show in full:
+nothing is cut off with an ellipsis, and a long message wraps. The remote can move through every entry, so
+the oldest one can be read, and Back returns to Settings.
+*Derivation:* Ryan, 2026-12-19, photo of the log on the TV: labels cut to "Er…" and one and a half errors
+visible. Extends FR-006 and FR-007.
+
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
 titles visible to the **active profile** under its age ceiling (FRD-002 §6–§7). Titles hidden by the
