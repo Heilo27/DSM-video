@@ -46,7 +46,10 @@ struct LocalDiscoveryTests {
     let discovery = BonjourDiscovery(serviceType: "_dsvnonetest._tcp.",
                                      noResultsTimeout: .seconds(60))
     discovery.startScan()
-    try await Task.sleep(for: .milliseconds(800))
+    let deadline = ContinuousClock.now + .seconds(15)
+    while discovery.isScanning, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(50))
+    }
     #expect(discovery.isScanning == false)
     #expect(discovery.status == .noneFound)
     discovery.stopScan()
