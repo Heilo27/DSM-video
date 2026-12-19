@@ -209,24 +209,4 @@ private struct TVLogRowFocus: ViewModifier {
       .accessibilityIdentifier(A11y.Diagnostics.entry)
   }
 }
-
-struct DiagnosticLogSettingsRow: View {
-  @State private var showLog = false
-  @FocusState private var focused: Bool
-
-  var body: some View {
-    Button {
-      showLog = true
-    } label: {
-      Label("Diagnostic Log", systemImage: "stethoscope")
-    }
-    .focused($focused)
-    .accessibilityLabel("Diagnostic Log")
-    .accessibilityHint("Recent activity, for troubleshooting sign-in and loading problems")
-    .accessibilityIdentifier(A11y.Diagnostics.settingsRow)
-    .fullScreenCover(isPresented: $showLog) {
-      DiagnosticLogView()
-    }
-  }
-}
 #endif

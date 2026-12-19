@@ -76,6 +76,15 @@ final class TVDesignCaptureTests: XCTestCase {
     XCTAssertTrue(onEpisode, "episode row unreachable")
     Thread.sleep(forTimeInterval: 1)
     shoot("05-show-episodes")
+  }
+
+  func testCaptureEpisode() {
+    let app = launch(["-DSShotScreen", "showDetail"])
+    Thread.sleep(forTimeInterval: 6)
+    tap(.right)
+    let onEpisode = press(.up, limit: 8, app: app) { $0.label.contains("Northern Route") }
+      || press(.down, limit: 8, app: app) { $0.label.contains("Northern Route") }
+    XCTAssertTrue(onEpisode, "episode row unreachable")
     tap(.select, settle: 4)
     shoot("06-episode-detail")
   }

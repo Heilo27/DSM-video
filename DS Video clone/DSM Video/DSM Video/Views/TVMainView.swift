@@ -409,7 +409,7 @@ private struct TVHomeView: View {
         .background(Color.dsBackground.opacity(0.95))
       }
     }
-    .sheet(isPresented: $showSettings) {
+    .fullScreenCover(isPresented: $showSettings) {
       TVSettingsView()
         .environment(appState)
     }
@@ -1109,122 +1109,6 @@ private struct TVPortraitCard: View {
       .padding(.leading, 10)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
-  }
-}
-
-// MARK: - Settings
-
-private struct TVSettingsView: View {
-  @Environment(AppState.self) private var appState
-  @Environment(\.dismiss) private var dismiss
-
-  // TASK-746: playback + subtitle prefs, shared keys with the iOS SettingsView so a
-  // setting changed on either platform applies on both. Slider is unavailable on
-  // tvOS, so subtitle size/background use Pickers over discrete steps.
-  // Mirrors the player's persisted rate so speed is recoverable OUTSIDE playback.
-  // The in-player control is two focus steps deep behind a 2.5s auto-hide; a user who
-  // set 2× by accident previously had no way to discover or undo it.
-  @AppStorage("dsReel.playbackRate") private var playbackRate: Double = 1.0
-  @AppStorage(SubtitleStyle.scaleKey) private var subtitleScale: Double = 1.0
-  @AppStorage(SubtitleStyle.textColorKey) private var subtitleTextColor: String = "#FFFFFF"
-  @AppStorage(SubtitleStyle.backgroundOpacityKey) private var subtitleBackgroundOpacity: Double = 0.0
-  // Theme selection (Classic / Nitrate). Shared key with the app entry and iOS Settings.
-  @AppStorage(ThemeID.storageKey) private var themeIDRaw: String = ThemeID.defaultRaw
-  @FocusState private var switchProfileFocused: Bool
-
-  var body: some View {
-    NavigationStack {
-      Form {
-        Section("Appearance") {
-          Picker("Theme", selection: $themeIDRaw) {
-            ForEach(ThemeID.allCases) { id in
-              Text(id.displayName).tag(id.rawValue)
-            }
-          }
-        }
-
-        Section("Playback") {
-          Picker("Video Quality", selection: Binding(
-            get: { appState.qualityCap },
-            set: { appState.qualityCap = $0 }
-          )) {
-            Text("Auto").tag("auto")
-            Text("1080p").tag("1080p")
-            Text("720p").tag("720p")
-            Text("480p").tag("480p")
-          }
-
-          Picker("Playback Speed", selection: $playbackRate) {
-            Text("0.5×").tag(0.5)
-            Text("0.75×").tag(0.75)
-            Text("Normal").tag(1.0)
-            Text("1.25×").tag(1.25)
-            Text("1.5×").tag(1.5)
-            Text("2×").tag(2.0)
-          }
-          .accessibilityHint("Speed applied when a video starts. Also adjustable during playback.")
-        }
-
-        Section("Subtitles") {
-          Picker("Text Size", selection: $subtitleScale) {
-            Text("Small").tag(0.8)
-            Text("Default").tag(1.0)
-            Text("Large").tag(1.3)
-            Text("Extra Large").tag(1.6)
-          }
-          Picker("Text Color", selection: $subtitleTextColor) {
-            ForEach(SubtitleStyle.textColorPresets, id: \.hex) { preset in
-              Text(preset.name).tag(preset.hex)
-            }
-          }
-          Picker("Background", selection: $subtitleBackgroundOpacity) {
-            Text("None").tag(0.0)
-            Text("Light").tag(0.4)
-            Text("Medium").tag(0.7)
-            Text("Solid").tag(1.0)
-          }
-        }
-
-        // "Manage Profiles" is always here, even for a single-profile account (no picker, so no
-        // other way to add a second profile; FR-205, FR-211).
-        if appState.profiles.count > 1 || appState.canManageProfiles {
-          Section("Profile") {
-            if appState.profiles.count > 1 {
-              if let profile = appState.activeProfile {
-                LabeledContent("Watching as", value: profile.name)
-              }
-              Button {
-                dismiss()
-                appState.notePickerTrigger(.switchRequested)
-              } label: {
-                Label("Switch Profile", systemImage: "person.2")
-              }
-              .focused($switchProfileFocused)
-              .accessibilityIdentifier("settings.switchProfile")
-            }
-            ManageProfilesSettingsRow()
-          }
-        }
-
-        Section("Server") {
-          LabeledContent("Connected To", value: appState.baseURL.isEmpty ? "Unknown" : appState.baseURL)
-          LabeledContent("Signed in as", value: appState.username)
-
-          DiagnosticLogSettingsRow()
-        }
-
-        Section {
-          Button(role: .destructive) {
-            appState.logout()
-            dismiss()
-          } label: {
-            Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-          }
-          .accessibilityHint("Select to sign out of your account")
-        }
-      }
-      .navigationTitle("Settings")
-    }
   }
 }
 

@@ -15,8 +15,8 @@ enum DSPrimaryButtonShape {
 ///
 /// - Idle: accent fill, `dsAccentOn` label, the theme's accent glow (clear on flat themes).
 /// - Pressed: the shared press feedback (`DSPressFeedback`): scale on Cinematic, dim elsewhere.
-/// - Focused (tvOS): brighter fill, 1.04 scale, stronger glow. The call site still owns
-///   `.focused($state, equals:)`; this style only draws the result.
+/// - Focused (tvOS): the shared white platter with a dark label (`DSTVFocusBody`). The call site
+///   still owns `.focused($state, equals:)`; this style only draws the result.
 /// - Disabled: `dsSurface` fill with a `dsTextMuted` label and no glow. A disabled primary must
 ///   not look like an enabled one that is merely faded, and it must read on every theme.
 ///
@@ -30,51 +30,34 @@ private struct DSPrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
 
-    /// 44pt is the HIG minimum tap target; the card is taller because it is the screen's one
-    /// call to action. tvOS reads from across a room, so both shapes share one larger height.
-    private var minHeight: CGFloat {
-        #if os(tvOS)
-        54
-        #else
-        shape == .card ? 52 : 44
-        #endif
-    }
+    private var minHeight: CGFloat { shape == .card ? 52 : 44 }
 
-    private var horizontalPadding: CGFloat {
-        #if os(tvOS)
-        shape == .card ? 20 : 28
-        #else
-        shape == .card ? 16 : 24
-        #endif
-    }
+    private var horizontalPadding: CGFloat { shape == .card ? 16 : 24 }
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        #if os(tvOS)
+        DSTVFocusBody(configuration: configuration, kind: .primary, fillsWidth: fillsWidth, minWidth: minWidth)
+        #else
         let theme = ThemeHolder.shared.current
-        let focused = isEnabled && isFocused
         let outline: AnyShape = shape == .pill
             ? AnyShape(Capsule())
             : AnyShape(RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous))
+        let focused = isEnabled && isFocused
         let fill: Color = isEnabled ? Color.dsAccent : Color.dsSurface
-        #if os(tvOS)
-        let glow: Color = isEnabled ? Color.dsAccent.opacity(focused ? 0.7 : 0.3) : .clear
-        let glowRadius: CGFloat = focused ? 10 : 5
-        #else
-        let glow: Color = isEnabled ? Color.dsAccentGlow : .clear
-        let glowRadius: CGFloat = 12
-        #endif
-
-        return configuration.label
+        configuration.label
             .font(.headline.weight(.semibold))
             .foregroundStyle(isEnabled ? Color.dsAccentOn : Color.dsTextMuted)
             .padding(.horizontal, horizontalPadding)
             .frame(minWidth: minWidth, minHeight: minHeight)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
             .background { outline.fill(fill).brightness(focused ? 0.12 : 0) }
-            .shadow(color: glow, radius: glowRadius, x: 0, y: 3)
+            .shadow(color: isEnabled ? Color.dsAccentGlow : .clear, radius: 12, x: 0, y: 3)
             .modifier(DSPressFeedback(pressed: configuration.isPressed, dimsWhenDisabled: false))
             .scaleEffect(focused ? 1.04 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: focused)
             .contentShape(outline)
+        #endif
     }
 }
 

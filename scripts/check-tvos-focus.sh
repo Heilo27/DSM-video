@@ -18,7 +18,7 @@
 #     3. No case is declared and then never mentioned again (the .skipIntro failure)
 #   PART 2 (every Button, exactly)
 #     Every `Button` that compiles into the tvOS target and carries a CUSTOM look
-#     (dsPrimaryButton, dsSecondaryButton, dsPlainButton, .buttonStyle(.plain) or any non-system style, .background, .overlay)
+#     (dsPrimaryButton, dsSecondaryButton, dsPlainButton, dsTVRow, dsTVControl, dsTVCard, .buttonStyle(.plain) or any non-system style, .background, .overlay)
 #     must be bound with .focused(...). A custom look replaces the system focus effect, so an
 #     unbound one renders and can never be reached by the Siri Remote. It fails the run; it is
 #     not a count heuristic.
@@ -320,7 +320,7 @@ def buttons(src):
         yield ln0 + 1, raw[ln0].strip(), chain, 'focus-exempt:' in around
 
 def custom_look(chain):
-    if 'dsPrimaryButton' in chain or 'dsSecondaryButton' in chain or 'dsPlainButton' in chain or '.background(' in chain or '.overlay(' in chain:
+    if any(k in chain for k in ('dsPrimaryButton', 'dsSecondaryButton', 'dsPlainButton', 'dsTVRow', 'dsTVControl', 'dsTVCard')) or '.background(' in chain or '.overlay(' in chain:
         return True
     for m in re.finditer(r'\.buttonStyle\(\s*([^)\n]*)', chain):
         if m.group(1).strip() not in SYSTEM_STYLES:
@@ -411,6 +411,15 @@ Button { go() } label: { Text("x") }
     ("dsPlainButton without a binding is flagged", 1, """
 Button { go() } label: { Text("x") }
   .dsPlainButton()
+"""),
+    ("dsTVRow without a binding is flagged", 1, """
+Button { go() } label: { Text("x") }
+  .dsTVRow()
+"""),
+    ("dsTVControl with a binding passes", 0, """
+Button { go() } label: { Text("x") }
+  .dsTVControl()
+  .focused($f, equals: .a)
 """),
     ("dsSecondaryButton with a binding passes", 0, """
 Button { go() } label: { Text("x") }

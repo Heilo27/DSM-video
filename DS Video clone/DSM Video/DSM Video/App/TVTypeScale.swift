@@ -43,15 +43,15 @@ struct TVTypeScale: Equatable, Sendable {
     /// sizes the TV screens carried before the scale existed, collapsed onto 13 roles.
     static let standard = TVTypeScale(
         display:         .system(size: 72, weight: .bold),
-        largeTitle:      .system(size: 48, weight: .bold),
-        title:           .system(size: 36, weight: .bold),
-        sectionTitle:    .system(size: 28, weight: .semibold),
-        headline:        .system(size: 22, weight: .semibold),
-        label:           .system(size: 20, weight: .medium),
-        bodyLarge:       .system(size: 24),
-        body:            .system(size: 20),
-        caption:         .system(size: 17),
-        captionEmphasis: .system(size: 17, weight: .medium),
+        largeTitle:      .system(size: 56, weight: .bold),
+        title:           .system(size: 44, weight: .bold),
+        sectionTitle:    .system(size: 34, weight: .semibold),
+        headline:        .system(size: 31, weight: .semibold),
+        label:           .system(size: 29, weight: .medium),
+        bodyLarge:       .system(size: 29),
+        body:            .system(size: 27),
+        caption:         .system(size: 25),
+        captionEmphasis: .system(size: 25, weight: .medium),
         field:           .system(size: 36),
         code:            .system(size: 80, weight: .bold, design: .monospaced),
         codeField:       .system(size: 56, weight: .bold, design: .monospaced)
@@ -61,9 +61,9 @@ struct TVTypeScale: Equatable, Sendable {
     /// scale uses (fontLargeTitle / fontTitle2); reading sizes stay plain so body copy is calm.
     static let cinematic = TVTypeScale(
         display:         .system(size: 72, weight: .heavy, design: .rounded),
-        largeTitle:      .system(size: 48, weight: .heavy, design: .rounded),
-        title:           .system(size: 36, weight: .heavy, design: .rounded),
-        sectionTitle:    .system(size: 28, weight: .bold, design: .rounded),
+        largeTitle:      .system(size: 56, weight: .heavy, design: .rounded),
+        title:           .system(size: 44, weight: .heavy, design: .rounded),
+        sectionTitle:    .system(size: 34, weight: .bold, design: .rounded),
         headline:        standard.headline,
         label:           standard.label,
         bodyLarge:       standard.bodyLarge,

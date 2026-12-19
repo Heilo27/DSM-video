@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// - Idle: `dsSurfaceRaised` fill, 1pt `dsBorderSubtle` stroke, `dsTextPrimary` label, no glow.
 /// - Pressed: the shared press feedback (`DSPressFeedback`): scale on Cinematic, dim elsewhere.
-/// - Focused (tvOS): brighter fill, `dsBorderStrong` stroke, 1.04 scale. The call site still owns
+/// - Focused (tvOS): the shared white platter with a dark label (`DSTVFocusBody`). The call site still owns
 ///   `.focused($state, equals:)`; this style only draws the result. A custom style replaces the
 ///   system tvOS focus effect, so an unbound one is unreachable (`fastlane check_focus`).
 /// - Disabled: `dsSurface` fill with a `dsTextMuted` label, same as the primary.
@@ -23,30 +23,21 @@ private struct DSSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
 
-    private var minHeight: CGFloat {
-        #if os(tvOS)
-        54
-        #else
-        52
-        #endif
-    }
+    private var minHeight: CGFloat { 52 }
 
-    private var horizontalPadding: CGFloat {
-        #if os(tvOS)
-        20
-        #else
-        16
-        #endif
-    }
+    private var horizontalPadding: CGFloat { 16 }
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        #if os(tvOS)
+        DSTVFocusBody(configuration: configuration, kind: .control, fillsWidth: fillsWidth, minWidth: minWidth)
+        #else
         let theme = ThemeHolder.shared.current
-        let focused = isEnabled && isFocused
         let outline = RoundedRectangle(cornerRadius: theme.radiusMd, style: .continuous)
+        let focused = isEnabled && isFocused
         let fill: Color = isEnabled ? Color.dsSurfaceRaised : Color.dsSurface
         let stroke: Color = focused ? Color.dsBorderStrong : Color.dsBorderSubtle
-
-        return configuration.label
+        configuration.label
             .font(.headline.weight(.semibold))
             .foregroundStyle(isEnabled ? Color.dsTextPrimary : Color.dsTextMuted)
             .padding(.horizontal, horizontalPadding)
@@ -58,6 +49,7 @@ private struct DSSecondaryButtonStyle: ButtonStyle {
             .scaleEffect(focused ? 1.04 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: focused)
             .contentShape(outline)
+        #endif
     }
 }
 
