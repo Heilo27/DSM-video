@@ -11,7 +11,6 @@ import os.log
 //   xcrun simctl launch <udid> <bundle> -UITestDemoMode -UITestResetState \
 //       -dsReel.theme cinematic -DSShotScreen movieDetail
 //
-// Screens: home | movieDetail | showDetail | moviesGrid | showsGrid. Inert without the argument,
 // and inert outside demo mode (the content it shows is DemoData). `scripts/capture-screen.sh`
 // drives it end to end.
 //
@@ -27,7 +26,9 @@ private let shotLog = Logger(subsystem: "com.dsm.shot", category: "screen")
 enum ShotScreen: String {
   case home
   case movieDetail
+  case episodeDetail
   case showDetail
+  case settings
   case moviesGrid
   case showsGrid
 
@@ -49,6 +50,7 @@ enum ShotScreen: String {
   // Demo items the screens show. Fixed so a shot is the same shot every time.
   private static let movieID = "dm-1"
   private static let showID = "ds-2"
+  private static let episodeID = "dx-1"
 
   /// Whether the demo data this screen reads is there. The demo loads are synchronous, so this
   /// is what "content, not skeleton" means here: no data, no ready line.
@@ -56,6 +58,8 @@ enum ShotScreen: String {
     switch self {
     case .home: return !DemoData.movieItems.isEmpty
     case .movieDetail: return DemoData.detail(for: Self.movieID) != nil
+    case .episodeDetail: return DemoData.detail(for: Self.episodeID) != nil
+    case .settings: return true
     case .showDetail: return !(DemoData.tvSeasons[Self.showID] ?? []).isEmpty && show != nil
     case .moviesGrid: return !DemoData.movieItems.isEmpty
     case .showsGrid: return !DemoData.tvShows.isEmpty
@@ -71,6 +75,10 @@ enum ShotScreen: String {
       EmptyView()
     case .movieDetail:
       NavigationStack { ItemDetailView(itemID: Self.movieID, fallbackTitle: "") }
+    case .episodeDetail:
+      NavigationStack { ItemDetailView(itemID: Self.episodeID, fallbackTitle: "") }
+    case .settings:
+      SettingsView()
     case .showDetail:
       if let show {
         NavigationStack { TVShowDetailView(show: show, library: DemoData.libraries[1]) }
@@ -108,6 +116,7 @@ private struct ShotScreenHost: ViewModifier {
 
   private func run() async {
     guard let screen = ShotScreen.requested else { return }
+    applyRequestedOrientation()
     // Only demo content is guaranteed to be here; a real session is not this hook's business.
     var waited = 0
     while !appState.isDemoMode, waited < 100 {
@@ -130,6 +139,17 @@ private struct ShotScreenHost: ViewModifier {
     }
     shotLog.notice("DSShotScreen \(screen.rawValue, privacy: .public) READY")
   }
+}
+
+private func applyRequestedOrientation() {
+  let args = ProcessInfo.processInfo.arguments
+  guard let flag = args.firstIndex(of: "-DSShotOrientation"), args.index(after: flag) < args.endIndex,
+        args[args.index(after: flag)] == "landscape" else { return }
+  #if os(iOS)
+  for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+  }
+  #endif
 }
 
 extension View {
