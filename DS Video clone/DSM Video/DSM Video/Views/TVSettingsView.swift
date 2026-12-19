@@ -48,11 +48,11 @@ enum TVSettingsRow: String, CaseIterable, Hashable, Identifiable {
 
   var summary: String {
     switch self {
-    case .theme: "Choose how the app looks. Every theme keeps the dark picture."
+    case .theme: "Choose the colors and style of the app."
     case .quality: "The highest picture quality used when streaming. Auto picks the best your connection allows."
     case .speed: "How fast videos play when they start. You can also change it while watching."
     case .textSize: "How large subtitles appear on screen."
-    case .textColor: "The colour of the subtitle text."
+    case .textColor: "The color of the subtitle text."
     case .background: "A dark band behind subtitles that keeps them readable over bright scenes."
     case .switchProfile: "Go back to the profile picker to watch as someone else."
     case .manageProfiles: "Add, edit or remove profiles. Needs the owner's PIN."
@@ -230,19 +230,21 @@ struct TVSettingsView: View {
   }
 
   private var subtitleSample: some View {
-    let rgb = SubtitleStyle.rgb(fromHex: subtitleTextColor) ?? (r: 1, g: 1, b: 1)
+    let rgb = SubtitleStyle.rgb(fromHex: sampleValue(.textColor) ?? subtitleTextColor) ?? (r: 1, g: 1, b: 1)
+    let scale = sampleValue(.textSize).flatMap(Double.init) ?? subtitleScale
+    let band = sampleValue(.background).flatMap(Double.init) ?? subtitleBackgroundOpacity
     return ZStack {
       LinearGradient(
         colors: [Color(white: 0.55), Color(white: 0.3)],
         startPoint: .top,
         endPoint: .bottom)
       Text("This is how subtitles will look.")
-        .font(.system(size: 34 * subtitleScale, weight: .semibold))
+        .font(.system(size: 34 * scale, weight: .semibold))
         .foregroundStyle(Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b))
         .multilineTextAlignment(.center)
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Color.black.opacity(subtitleBackgroundOpacity))
+        .background(Color.black.opacity(band))
         .padding(20)
     }
     .frame(maxWidth: .infinity)
@@ -251,6 +253,10 @@ struct TVSettingsView: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Subtitle sample")
     .accessibilityIdentifier("settings.subtitleSample")
+  }
+
+  private func sampleValue(_ row: TVSettingsRow) -> String? {
+    choosing == row ? focusedOption : nil
   }
 
   private var settingsList: some View {
@@ -279,6 +285,10 @@ struct TVSettingsView: View {
     .scrollClipDisabled()
     .focusSection()
     .defaultFocus($focusedRow, lastChoice ?? .theme)
+    .task {
+      guard let lastChoice else { return }
+      focusedRow = lastChoice
+    }
   }
 
   private var profileRows: [TVSettingsRow] {
@@ -376,6 +386,7 @@ struct TVSettingsView: View {
     .scrollClipDisabled()
     .focusSection()
     .defaultFocus($focusedOption, current)
+    .task { focusedOption = current }
   }
 
   private func activate(_ row: TVSettingsRow) {
@@ -477,10 +488,10 @@ private struct TVSettingsRowLabel: View {
       if let value {
         Text(value)
           .font(.dsTVLabel)
-          .foregroundStyle(.secondary)
+          .opacity(0.72)
         Image(systemName: "chevron.right")
           .font(.dsTVCaption)
-          .foregroundStyle(.secondary)
+          .opacity(0.72)
           .accessibilityHidden(true)
       }
     }

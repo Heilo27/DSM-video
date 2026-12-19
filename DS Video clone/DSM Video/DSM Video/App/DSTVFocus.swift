@@ -92,8 +92,10 @@ struct DSTVFocusBody: View {
             .padding(.horizontal, DSTVFocusLook.horizontalInset)
             .frame(minWidth: minWidth, minHeight: minHeight, alignment: kind == .row ? .leading : .center)
             .frame(maxWidth: kind == .row || fillsWidth ? .infinity : nil, alignment: kind == .row ? .leading : .center)
-            .background { shape.fill(fill) }
-            .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, x: 0, y: 12)
+            .background {
+                shape.fill(fill)
+                    .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, x: 0, y: 12)
+            }
             .modifier(DSPressFeedback(pressed: configuration.isPressed, dimsWhenDisabled: false))
             .scaleEffect(focused ? scale : 1.0)
             .zIndex(focused ? 1 : 0)

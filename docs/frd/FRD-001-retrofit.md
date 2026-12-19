@@ -104,6 +104,15 @@ the oldest one can be read, and Back returns to Settings.
 *Derivation:* Ryan, 2026-12-19, photo of the log on the TV: labels cut to "Er…" and one and a half errors
 visible. Extends FR-006 and FR-007.
 
+**FR-309 [STATED]** — *Settings on the TV, and one look for focus.* On Apple TV, Settings fills the screen.
+One side lists every setting with its current value; the other explains the setting in focus in plain words,
+and for subtitle settings shows a live sample that follows the option in focus. Choosing a setting lists its
+values, opens on the current one, and Select saves it; Back returns without a change. Sign Out stands apart
+and asks for confirmation. Across the TV app the control in focus is a white plate with dark text and icon
+(artwork gets a white outline), and text on the TV is never smaller than 25 points.
+*Derivation:* Ryan, 2026-12-19: the settings view especially "can be cleaned up, and improved". Extends
+FR-006, FR-007 and FR-308.
+
 **FR-008 [AMENDED 2026-10-17, FRD-002]** — *Visibility is per profile.* Wherever this FRD says "the whole
 library", "every title", "all titles" or a count of titles (FR-082, FR-089, FR-094 and the rest), it means the
 titles visible to the **active profile** under its age ceiling (FRD-002 §6–§7). Titles hidden by the
