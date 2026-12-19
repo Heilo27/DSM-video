@@ -87,8 +87,10 @@ struct ShowResumeResolverTests {
     ResumeStubServer.reset(Dictionary(uniqueKeysWithValues: routes))
     let seasons = (1...seasonCount).map { TVSeason(seasonNumber: $0, episodeCount: 3) }
     var result: ShowResumeTarget?
-    await withIsolatedAppState(stubHost: ResumeStubServer.host) { state in
-      result = await ShowResumeResolver.resolve(show: show, library: library, seasons: seasons, appState: state)
+    await ProfileStateGate.shared.run {
+      await withIsolatedAppState(stubHost: ResumeStubServer.host) { state in
+        result = await ShowResumeResolver.resolve(show: show, library: library, seasons: seasons, appState: state)
+      }
     }
     return result
   }
@@ -158,8 +160,10 @@ struct ShowResumeResolverTests {
 
   @Test func noSeasonsResolvesNothing() async {
     var result: ShowResumeTarget?
-    await withIsolatedAppState(stubHost: ResumeStubServer.host) { state in
-      result = await ShowResumeResolver.resolve(show: show, library: library, seasons: [], appState: state)
+    await ProfileStateGate.shared.run {
+      await withIsolatedAppState(stubHost: ResumeStubServer.host) { state in
+        result = await ShowResumeResolver.resolve(show: show, library: library, seasons: [], appState: state)
+      }
     }
 
     #expect(result == nil)

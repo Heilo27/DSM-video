@@ -56,11 +56,11 @@ struct PairingFirstTimeTests {
   /// Red if: the exchange stops at "Invalid server address", or the response's `server` object
   /// is not kept (a response with no address fails the lan/wan expectations).
   @Test func freshDevicePairsAndKeepsTheServerAddress() async {
-    ProfileStubServer.reset([
-      exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas","lanAddress":"http://192.168.50.148:8090","wanAddress":"nas.example.org:8091"}}"#),
-    ])
     var discoveries = 0
     await onFreshDevice(discover: { discoveries += 1; return ([stubURL], false) }) { state in
+      ProfileStubServer.reset([
+        exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas","lanAddress":"http://192.168.50.148:8090","wanAddress":"nas.example.org:8091"}}"#),
+      ])
       await state.exchangePairingCode("123456")
 
       #expect(state.loginError == nil, "\(state.loginError ?? "")")
@@ -81,10 +81,10 @@ struct PairingFirstTimeTests {
   /// OC: TASK-972 · with no WAN address from the generator, its QuickConnect ID is kept as the
   /// way in from outside, the way ServerSetupView stores a QuickConnect sign-in.
   @Test func quickConnectIDIsKeptWhenThereIsNoWANAddress() async {
-    ProfileStubServer.reset([
-      exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas"}}"#),
-    ])
     await onFreshDevice(discover: { ([stubURL], false) }) { state in
+      ProfileStubServer.reset([
+        exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas"}}"#),
+      ])
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "tv-session")
       #expect(state.wanAddress == "ryans-nas")
@@ -94,8 +94,8 @@ struct PairingFirstTimeTests {
   /// OC: TASK-972 AC-3 · a wrong code on a fresh device says the code is wrong.
   /// Red if: it says "Invalid server address" (the address was never the problem).
   @Test func wrongCodeOnAFreshDeviceSaysTheCodeIsWrong() async {
-    ProfileStubServer.reset([exchangeKey: .json(401, #"{"error":"invalid_or_expired_code"}"#)])
     await onFreshDevice(discover: { ([stubURL], false) }) { state in
+      ProfileStubServer.reset([exchangeKey: .json(401, #"{"error":"invalid_or_expired_code"}"#)])
       await state.exchangePairingCode("000000")
       #expect(state.sessionToken == nil)
       #expect(state.loginError != AppState.invalidServerAddressMessage)
@@ -108,9 +108,9 @@ struct PairingFirstTimeTests {
   /// OC: TASK-972 · once a server has refused the code, the other addresses are the same
   /// server: asking them again only spends more of its wrong-code budget.
   @Test func aRefusedCodeIsNotRetriedOnAnotherAddress() async {
-    ProfileStubServer.reset([exchangeKey: .json(401, #"{"error":"invalid_or_expired_code"}"#)])
     let second = URL(string: "http://\(ProfileStubServer.host):8090")!
     await onFreshDevice(discover: { ([stubURL, second], false) }) { state in
+      ProfileStubServer.reset([exchangeKey: .json(401, #"{"error":"invalid_or_expired_code"}"#)])
       await state.exchangePairingCode("000000")
       #expect(ProfileStubServer.count(exchangeKey) == 1)
     }
@@ -118,11 +118,11 @@ struct PairingFirstTimeTests {
 
   /// OC: TASK-972 · an address that does not answer is skipped for the next one.
   @Test func anUnreachableAddressFallsThroughToTheNext() async {
-    ProfileStubServer.reset([
-      exchangeKey: .json(200, signedIn + #","server":{"lanAddress":"http://192.168.50.148:8090"}}"#),
-    ])
     let dead = URL(string: "http://127.0.0.1:9")!
     await onFreshDevice(discover: { ([dead, stubURL], false) }) { state in
+      ProfileStubServer.reset([
+        exchangeKey: .json(200, signedIn + #","server":{"lanAddress":"http://192.168.50.148:8090"}}"#),
+      ])
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "tv-session", "\(state.loginError ?? "")")
       #expect(state.baseURL == "http://profiles.stub.test")
@@ -131,8 +131,8 @@ struct PairingFirstTimeTests {
 
   /// OC: TASK-972 · nothing on the network: say so, never "Invalid server address".
   @Test func noServerOnTheNetworkSaysSo() async {
-    ProfileStubServer.reset([:])
     await onFreshDevice(discover: { ([], false) }) { state in
+      ProfileStubServer.reset([:])
       await state.exchangePairingCode("123456")
       #expect(state.loginError == AppState.pairingNoServerFoundMessage)
       #expect(ProfileStubServer.count(exchangeKey) == 0)
@@ -141,8 +141,8 @@ struct PairingFirstTimeTests {
 
   /// OC: TASK-972 / TASK-949 · discovery refused for Local Network access names that.
   @Test func localNetworkRefusedSaysSo() async {
-    ProfileStubServer.reset([:])
     await onFreshDevice(discover: { ([], true) }) { state in
+      ProfileStubServer.reset([:])
       await state.exchangePairingCode("123456")
       #expect(state.loginError == LocalNetworkPermission.deniedMessage)
     }
@@ -151,11 +151,11 @@ struct PairingFirstTimeTests {
   /// OC: TASK-972 · a device with an address configured uses it and never browses: a typo'd
   /// address must fail as a typo, not pair with whatever answers on the network.
   @Test func aConfiguredDeviceUsesItsAddressAndDoesNotBrowse() async {
-    ProfileStubServer.reset([exchangeKey: .json(200, signedIn + "}")])
     await onFreshDevice(discover: {
       Issue.record("discovery ran on a device that has an address")
       return ([], false)
     }) { state in
+      ProfileStubServer.reset([exchangeKey: .json(200, signedIn + "}")])
       state.baseURL = ProfileStubServer.host
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "tv-session", "\(state.loginError ?? "")")
@@ -169,8 +169,8 @@ struct PairingFirstTimeTests {
   /// code, so the server can hand them to the device that redeems it.
   /// Red if: generate is sent with no body (the redeeming device then learns no address).
   @Test func generatingACodeSendsThisDevicesConnectionDetails() async {
-    ProfileStubServer.reset([generateKey: .json(200, #"{"code":"123456","expires_in_seconds":300}"#)])
     await ProfileStateGate.shared.run {
+      ProfileStubServer.reset([generateKey: .json(200, #"{"code":"123456","expires_in_seconds":300}"#)])
       await withIsolatedAppState(stubHost: ProfileStubServer.host) { state in
         let saved = SavedAddresses(state)
         state.lanAddress = "http://192.168.50.148:8090"

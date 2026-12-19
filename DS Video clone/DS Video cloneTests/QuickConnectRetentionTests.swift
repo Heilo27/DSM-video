@@ -69,8 +69,8 @@ struct QuickConnectRetentionTests {
   /// the sign-in screen offers the ID again.
   /// Red if: the cascade reads the ID only from baseURL, which the sign-in replaced.
   @Test func iOSQuickConnectSignInKeepsAskingQuickConnect() async {
-    ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
       state.useSignInAddress("ryans-nas")
       state.wanAddress = "ryans-nas"
       await state.login()
@@ -87,8 +87,8 @@ struct QuickConnectRetentionTests {
   /// OC: AC-1, AC-3 · a tvOS QuickConnect sign-in stores the ID only as the address.
   /// Red if: a successful sign-in does not keep the ID before the winner replaces baseURL.
   @Test func tvOSQuickConnectSignInKeepsAskingQuickConnect() async {
-    ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
       state.baseURL = "ryans-nas"
       await state.login()
       #expect(state.sessionToken == "qc-session", "\(state.loginError ?? "")")
@@ -103,10 +103,10 @@ struct QuickConnectRetentionTests {
   /// OC: AC-2 · pairing whose server info carries a WAN address AND a QuickConnect ID.
   /// Red if: the ID is dropped because the WAN slot was filled by the WAN address.
   @Test func pairingKeepsTheQuickConnectIDBesideAWANAddress() async {
-    ProfileStubServer.reset([
-      exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas","wanAddress":"nas.example.org:8091"}}"#),
-    ])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([
+        exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas","wanAddress":"nas.example.org:8091"}}"#),
+      ])
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "qc-session", "\(state.loginError ?? "")")
 
@@ -119,10 +119,10 @@ struct QuickConnectRetentionTests {
   /// OC: AC-2 · pairing whose server info carries only the QuickConnect ID.
   /// Red if: an ID kept in the WAN slot is skipped as "not a direct address" and never resolved.
   @Test func pairingWithOnlyAQuickConnectIDAsksQuickConnect() async {
-    ProfileStubServer.reset([
-      exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas"}}"#),
-    ])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([
+        exchangeKey: .json(200, signedIn + #","server":{"quickConnectId":"ryans-nas"}}"#),
+      ])
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "qc-session", "\(state.loginError ?? "")")
 
@@ -134,8 +134,8 @@ struct QuickConnectRetentionTests {
   /// OC: AC-4 · after a QuickConnect sign-in the user signs in with a direct address instead.
   /// Red if: the old ID is still asked for, or still offered on the sign-in screen.
   @Test func signingInWithADirectAddressStopsAskingTheOldID() async {
-    ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([loginKey: .json(200, signedIn + "}")])
       state.baseURL = "ryans-nas"
       await state.login()
       #expect(state.sessionToken == "qc-session", "precondition: \(state.loginError ?? "")")
@@ -154,11 +154,11 @@ struct QuickConnectRetentionTests {
   /// answer, and reconnect reaches the server through QuickConnect.
   /// Red if: reconnect's cascade is LAN-only after a QuickConnect sign-in.
   @Test func awayFromHomeReconnectReachesTheServerThroughQuickConnect() async {
-    ProfileStubServer.reset([
-      "GET /api/v1/version": .json(200, version),
-      "GET /api/v1/sync/status": .json(200, #"{"itemSeq":1,"progressSeq":1}"#),
-    ])
     await onBlankDevice { state, lookups in
+      ProfileStubServer.reset([
+        "GET /api/v1/version": .json(200, version),
+        "GET /api/v1/sync/status": .json(200, #"{"itemSeq":1,"progressSeq":1}"#),
+      ])
       // Where a QuickConnect sign-in at home leaves a device: the winning LAN URL as baseURL and
       // the LAN slot, and the ID kept. 127.0.0.1:9 refuses at once, as a home LAN does away.
       state.quickConnectID = "ryans-nas"

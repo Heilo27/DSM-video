@@ -78,8 +78,8 @@ struct ColdRelaunchSessionTests {
   /// Red if: the token is no longer persisted on sign-in, the launch stops loading it, or the
   /// address the session belongs to is not restored.
   @Test func signInSurvivesAColdLaunch() async {
-    ProfileStubServer.reset([loginKey: signedIn("cold-signin-token")])
     await onSignedOutDevice(rememberMe: true) { state, relaunch in
+      ProfileStubServer.reset([loginKey: signedIn("cold-signin-token")])
       state.username = "ryan"
       state.savedPassword = "correct-horse"
       await state.login()
@@ -99,8 +99,8 @@ struct ColdRelaunchSessionTests {
   /// launched cold, then the new launch holds the token the pairing issued and no error.
   /// Red if: the pairing path sets the session without persisting it, or the launch drops it.
   @Test func pairingSurvivesAColdLaunch() async {
-    ProfileStubServer.reset([exchangeKey: signedIn("cold-paired-token")])
     await onSignedOutDevice(rememberMe: true) { state, relaunch in
+      ProfileStubServer.reset([exchangeKey: signedIn("cold-paired-token")])
       state.discoverPairingServers = { ([stubURL], false) }
       await state.exchangePairingCode("123456")
       #expect(state.sessionToken == "cold-paired-token", "precondition: pairing worked: \(state.loginError ?? "")")
@@ -117,8 +117,8 @@ struct ColdRelaunchSessionTests {
   /// launched cold, then there is no session: a failed sign-in leaves no token behind.
   /// Red if: a rejected sign-in persists or invents a session that the next launch restores.
   @Test func aRejectedSignInLeavesNoSessionForTheNextLaunch() async {
-    ProfileStubServer.reset([loginKey: .json(401, #"{"error":"invalid_credentials"}"#)])
     await onSignedOutDevice(rememberMe: true) { state, relaunch in
+      ProfileStubServer.reset([loginKey: .json(401, #"{"error":"invalid_credentials"}"#)])
       state.username = "ryan"
       state.savedPassword = "wrong"
       await state.login()
@@ -135,8 +135,8 @@ struct ColdRelaunchSessionTests {
   /// stays signed in for the run.
   /// Red if: the token is written to the Keychain regardless of Remember Me.
   @Test func rememberMeOffDoesNotCarrySessionAcrossALaunch() async {
-    ProfileStubServer.reset([loginKey: signedIn("cold-ephemeral-token")])
     await onSignedOutDevice(rememberMe: false) { state, relaunch in
+      ProfileStubServer.reset([loginKey: signedIn("cold-ephemeral-token")])
       state.username = "ryan"
       state.savedPassword = "correct-horse"
       await state.login()
