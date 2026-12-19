@@ -829,7 +829,7 @@ struct ItemDetailView: View {
         }
         .padding(.horizontal, .dsSpaceLG)
         .frame(maxWidth: horizontalSizeClass == .regular ? 720 : .infinity)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, .dsSpaceLG)
         .padding(.bottom, .dsSpaceXXXL)
   }
@@ -923,7 +923,7 @@ struct ItemDetailView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
 
                 VStack(alignment: .leading, spacing: 6) {
-                  Text((detail?.type ?? "") == "tvshow" ? "SERIES" : "FEATURE")
+                  Text(DetailMetadataLine.kicker(forType: detail?.type))
                     .font(.dsEyebrow)
                     .tracking(2)
                     .foregroundStyle(Color.dsTextSecondary)
@@ -934,7 +934,7 @@ struct ItemDetailView: View {
                     .minimumScaleFactor(0.6)
                     .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
                 }
-                .padding(.horizontal, .dsSpaceXL)
+                .padding(.horizontal, .dsSpaceLG)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.bottom, geo.size.height - panelTop + 16)
               }
@@ -1043,6 +1043,7 @@ struct ItemDetailView: View {
         } else {
           Image(systemName: isDownloaded ? "checkmark" : (isPausedDownload ? "play.fill" : "arrow.down"))
             .font(.title3.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(isDownloaded ? Color.dsSuccess : .white)
         }
       }
@@ -1083,6 +1084,7 @@ struct ItemDetailView: View {
     } label: {
       Image(systemName: isInWatchlist ? "bookmark.fill" : "bookmark")
         .font(.title3.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .foregroundStyle(isInWatchlist ? Color.dsAccentText : .white)
         .frame(width: 52, height: 52)
     }

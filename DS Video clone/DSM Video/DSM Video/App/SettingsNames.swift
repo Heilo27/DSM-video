@@ -23,6 +23,11 @@ enum SettingsText {
   static let connectedTo = "Connected to"
   static let signedInAs = "Signed in as"
 
+  static func serverDescription(isDemo: Bool, baseURL: String) -> String {
+    if isDemo { return "Demo library, no server" }
+    return baseURL.isEmpty ? "No server address saved" : baseURL
+  }
+
   static let signOut = "Sign Out"
   static let signOutConfirmTitle = "Sign out?"
 }

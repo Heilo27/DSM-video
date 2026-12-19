@@ -26,6 +26,18 @@ struct DetailAndEpisodeTextTests {
     #expect(DetailMetadataLine.accessibilityLabel(for: bare) == nil)
   }
 
+  @Test func kickerNamesTheKindOfTitle() {
+    #expect(DetailMetadataLine.kicker(forType: "episode") == "EPISODE")
+    #expect(DetailMetadataLine.kicker(forType: "tvshow") == "SERIES")
+    #expect(DetailMetadataLine.kicker(forType: "movie") == "FEATURE")
+  }
+
+  @Test func settingsDescribeTheServerTheSameWayOnEveryDevice() {
+    #expect(SettingsText.serverDescription(isDemo: true, baseURL: "") == "Demo library, no server")
+    #expect(SettingsText.serverDescription(isDemo: false, baseURL: "") == "No server address saved")
+    #expect(SettingsText.serverDescription(isDemo: false, baseURL: "http://nas.local:5000") == "http://nas.local:5000")
+  }
+
   @Test func synopsisIsTrimmedAndNilWhenBlank() {
     #expect(ShowSynopsis.text("  A quiet town.\n") == "A quiet town.")
     #expect(ShowSynopsis.text("   \n") == nil)

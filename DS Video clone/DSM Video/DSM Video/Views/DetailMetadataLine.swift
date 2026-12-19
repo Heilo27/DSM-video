@@ -13,6 +13,14 @@ enum RunLength {
 enum DetailMetadataLine {
   static let separator = " \u{00B7} "
 
+  static func kicker(forType type: String?) -> String {
+    switch type {
+    case "tvshow": return "SERIES"
+    case "episode": return "EPISODE"
+    default: return "FEATURE"
+    }
+  }
+
   static func text(for detail: ItemDetail) -> String? {
     var parts: [String] = []
     if let year = detail.year { parts.append(String(year)) }

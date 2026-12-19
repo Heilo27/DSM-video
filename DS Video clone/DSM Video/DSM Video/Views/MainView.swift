@@ -1668,7 +1668,7 @@ struct SettingsView: View {
 
       Section {
         LabeledContent(SettingsText.connectedTo) {
-          Text(appState.baseURL.isEmpty ? "Unknown" : appState.baseURL)
+          Text(SettingsText.serverDescription(isDemo: appState.isDemoMode, baseURL: appState.baseURL))
             .lineLimit(1)
             .truncationMode(.middle)
         }
@@ -1691,7 +1691,7 @@ struct SettingsView: View {
         HStack {
           Text("Default Port")
           Spacer()
-          TextField("5000", value: $appState.defaultPort, format: .number)
+          TextField("5000", value: $appState.defaultPort, format: .number.grouping(.never))
             #if os(iOS)
             .keyboardType(.numberPad)
             #endif

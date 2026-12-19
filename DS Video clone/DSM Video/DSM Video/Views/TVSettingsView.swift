@@ -404,9 +404,7 @@ struct TVSettingsView: View {
   }
 
   private var serverStateText: String {
-    if appState.isDemoMode { return "Demo library, no server" }
-    if appState.baseURL.isEmpty { return "No server address saved" }
-    return appState.baseURL
+    SettingsText.serverDescription(isDemo: appState.isDemoMode, baseURL: appState.baseURL)
   }
 
   private func summary(for row: TVSettingsRow) -> String {

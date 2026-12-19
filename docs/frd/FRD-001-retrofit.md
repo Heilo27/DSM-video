@@ -213,7 +213,9 @@ Connected to, Signed in as, the Diagnostic Log and the server settings. The subt
 band is named "Subtitle Background". Signing out asks "Sign out?" first.
 A movie or episode page shows one plain details line under the title, year, length, rating and genres separated
 by " · " (for example "2023 · 50m · TV-14 · Drama, Mystery"), with no capsules; a part missing from the title
-is left out, and the line is spoken as one sentence by VoiceOver. A show page shows the show's synopsis under the
+is left out, and the line is spoken as one sentence by VoiceOver. The small label
+above the title names its kind (EPISODE, SERIES or FEATURE), and on iPad the title, details and buttons share one
+leading edge. A show page shows the show's synopsis under the
 year and season line (nothing and no gap when the library has none); a synopsis longer than three lines is cut
 there and a "More" button of at least 44 points opens the rest ("Less" closes it). Every episode shows 16:9 art
 (a placeholder when it has none), its number, title and length, a progress bar on the art for a part-watched
