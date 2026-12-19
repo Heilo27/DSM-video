@@ -64,6 +64,35 @@ final class TVPlayerControlsTests: XCTestCase {
       app.staticTexts["player.tracksPanel"].waitForExistence(timeout: 10),
       "Select on Subtitles and Audio did not open the panel")
     XCTAssertFalse(app.buttons["Done"].exists, "the panel must not carry a Done button")
+    XCTAssertTrue(
+      app.staticTexts["Subtitles"].waitForExistence(timeout: 5),
+      "the panel must always show a Subtitles section")
+    XCTAssertTrue(app.staticTexts["Audio"].exists, "the panel must always show an Audio section")
+    XCTAssertFalse(
+      app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Unknown language'")).firstMatch.exists,
+      "an untagged track must read Track N, never Unknown language")
+  }
+
+  func testPlayerControlsAreGoneWhileThePanelIsOpenAndBackWhenItCloses() {
+    let app = openPlayer()
+    XCTAssertTrue(app.buttons["Playback position"].waitForExistence(timeout: 20))
+    tap(.down)
+    for _ in 0..<3 { tap(.right, settle: 0.5) }
+    tap(.select, settle: 2)
+    XCTAssertTrue(app.staticTexts["player.tracksPanel"].waitForExistence(timeout: 10))
+    XCTAssertFalse(
+      app.buttons["Playback position"].isHittable,
+      "the controls must be hidden while the panel is open")
+    XCTAssertFalse(
+      app.buttons["Subtitles and Audio"].isHittable,
+      "the button row must be hidden while the panel is open")
+
+    tap(.menu, settle: 1.5)
+    XCTAssertFalse(app.staticTexts["player.tracksPanel"].exists, "Back must close the panel")
+    XCTAssertTrue(
+      app.buttons["Playback position"].waitForExistence(timeout: 5),
+      "the controls must return when the panel closes")
+    XCTAssertTrue(app.buttons["Playback position"].isHittable, "the returned controls must be usable")
   }
 
   func testBackClosesThePanelThenTheControlsThenThePlayer() {

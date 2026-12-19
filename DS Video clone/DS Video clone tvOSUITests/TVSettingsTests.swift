@@ -72,6 +72,14 @@ final class TVSettingsTests: XCTestCase {
     XCTAssertEqual(row.label, "Text Size, \(name)")
   }
 
+  func testBackgroundRowIsNamedSubtitleBackground() {
+    let app = openSettings()
+    let row = app.buttons["settings.row.background"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5), "background row missing")
+    XCTAssertTrue(row.label.hasPrefix("Subtitle Background,"), "row reads \(row.label)")
+    XCTAssertFalse(app.buttons["Background"].exists)
+  }
+
   func testSignOutAsksFirst() {
     let app = openSettings()
     XCTAssertTrue(press(.down, limit: 16, app: app) { $0.identifier == "settings.signOut" })

@@ -109,9 +109,15 @@ One side lists every setting with its current value; the other explains the sett
 and for subtitle settings shows a live sample that follows the option in focus. Choosing a setting lists its
 values, opens on the current one, and Select saves it; Back returns without a change. Sign Out stands apart
 and asks for confirmation. Across the TV app the control in focus is a white plate with dark text and icon
-(artwork gets a white outline), and text on the TV is never smaller than 25 points.
-*Derivation:* Ryan, 2026-12-19: the settings view especially "can be cleaned up, and improved". Extends
-FR-006, FR-007 and FR-308.
+(artwork gets a white outline), and text on the TV is never smaller than 25 points. The list never shows a
+sliced row or header at a screen edge: it fades out inside the 60 point top and bottom margins and the
+focused row always rests fully inside them. Section headers are bright and about 31 points. The subtitle
+setting that adds a dark band behind subtitles is named "Subtitle Background". "Connected to", "Signed in as"
+and "Watching as" share one capitalization, and the Diagnostic Log row carries the same trailing chevron as the
+other rows that open something. The explanation side centers its icon, title and description vertically at a
+large size, and the live subtitle sample fills that side's width.
+*Derivation:* Ryan, 2026-12-19: the settings view especially "can be cleaned up, and improved"; hill climb round 2,
+fix 6. Extends FR-006, FR-007 and FR-308.
 
 **FR-311 [STATED]** — *One calm detail page on the TV.* On Apple TV an episode or movie opens on a left-aligned
 page with 80 points of side margin and 60 top and bottom: the season and episode number beside the title, the
@@ -126,21 +132,28 @@ least 25 points in every theme. A profile's age ceiling withholds Play and Start
 
 **FR-312 [STATED]** — *tvOS player controls.* The player shows nothing in the center and has no top bar.
 Controls sit at the bottom over a strong scrim: the title (an episode's "S · E" line above it), a thick
-scrubber with elapsed and remaining time, then one button row: Start Over, Back 15, Play/Pause,
-Forward 15 and Skip to End on the left; Subtitles and Audio, Speed and Episodes on the right. There is no
+scrubber with elapsed and remaining time (about 30 points), then one button row: Start Over, Back 15,
+Play/Pause, Forward 15 and Skip to End on the left; Subtitles and Audio, Speed and Episodes (a list symbol)
+on the right. The transport buttons share one fixed width with 24 points between them and large skip glyphs.
+When the scrubber has focus it grows clearly taller and brighter and shows the current time on its knob. There is no
 close chevron; Back does that. The scrubber is focusable and is the default when the controls appear: left
 and right skip 15 seconds and Select toggles play/pause. Down moves to the button row, where left and right
 only move focus; Up returns. Skip Intro has its own reachable place above the scrubber and focus moves to the
 scrubber when it goes away. The controls hide after 5 seconds, restarted by any press, and never while
 paused, while the panel is open or while VoiceOver runs. Menu closes one layer at a time (FR-066).
 *Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 6 (player screenshots against the Infuse and
-Swiftfin references). Extends FR-006, FR-064 and FR-066.
+Swiftfin references); round 2, fix 7. Extends FR-006, FR-064 and FR-066.
 
 **FR-313 [STATED]** — *tvOS Subtitles and Audio panel.* The panel is a full-height panel about 700 pt wide on
 the right, over the video, which stays visible. Its title is "Subtitles and Audio"; it has no Done button and
-Back closes it. A "Subtitle Timing" row, adjusted with left and right, appears only when a subtitle track
-exists. A checkmark marks the current track and focus starts on it.
-*Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 7. Extends FR-061 and FR-312.
+Back closes it. It always shows a Subtitles section (Off plus the tracks, or the line "No subtitles for this
+video" when there are none) and an Audio section; Chapters appear only when the video has some. The title and
+section headers use the Settings styles. A track with no language or title reads "Track 1", "Track 2" and so
+on, never "Unknown language". While the panel is open the player controls, title and scrim are hidden
+completely and they return when it closes. The panel is opaque, so nothing shows through it. A "Subtitle
+Timing" row, adjusted with left and right, appears only when a subtitle track exists. A checkmark marks the
+current track and focus starts on it.
+*Derivation:* Ryan, 2026-12-19, hill climb round 1, fix 7; round 2, fix 8. Extends FR-061 and FR-312.
 
 **FR-310 [STATED]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
 under a scrim, with no black band. The title, the year and season count, and Resume or Play sit in the lower
@@ -413,7 +426,9 @@ change, playback is at normal speed.
 both full and forced subtitle variants they are presented as distinguishable, labelled choices.
 Every audio track the source carries is offered, with no carve-out: a title with a second language
 or a commentary track lists each one in the audio picker, labelled by its title, else its language,
-else "Track N" (the server produces the label; the tvOS panel shows it as is, never "Audio N"), with the
+else "Track N" (the server produces the label; the tvOS panel shows it as is, never "Audio N", and a track
+that reaches the tvOS panel with no language and no title is named "Track N" there too, never "Unknown
+language"), with the
 source's default track preselected. A single-audio title plays exactly as
 before and its picker shows one track. This holds in the iOS and tvOS apps whether they play the
 file directly or the server converts it to HLS. The playback response lists the same tracks in its
