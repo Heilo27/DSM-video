@@ -170,7 +170,7 @@ struct ProgressBar: View {
     GeometryReader { proxy in
       ZStack(alignment: .leading) {
         Capsule().fill(.quaternary)
-        Capsule().fill(.tint)
+        Capsule().fill(ContinueWatchingDisplay.progressColor)
           .frame(width: max(proxy.size.height, proxy.size.width * value))
       }
     }
@@ -180,6 +180,8 @@ struct ProgressBar: View {
 
 /// The display rules the views share, in one place.
 enum ContinueWatchingDisplay {
+  static let progressColor = Color(red: 255.0 / 255, green: 181.0 / 255, blue: 71.0 / 255)
+
   /// Posters are decoded no larger than this (pixels): a medium tile is ~70pt wide at 3x.
   static let maxPosterPixelSize = 320
 

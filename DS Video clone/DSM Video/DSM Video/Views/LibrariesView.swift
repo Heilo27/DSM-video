@@ -273,7 +273,7 @@ private struct LibraryCard: View {
       HStack(alignment: .center, spacing: 10) {
         Image(systemName: icon)
           .font(.system(size: 18, weight: .semibold))
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.dsTextPrimary)
           .accessibilityHidden(true)
         if let countLabel {
           Text(countLabel)
@@ -757,7 +757,7 @@ private struct ContinueWatchingCard: View {
         GeometryReader { geo in
           ZStack(alignment: .leading) {
             Rectangle().fill(Color.dsBorderStrong).frame(height: 3)
-            Rectangle().fill(Color.dsAccent).frame(width: geo.size.width * frac, height: 3)
+            Rectangle().fill(Color.dsProgress).frame(width: geo.size.width * frac, height: 3)
           }
         }
         .frame(height: 3)

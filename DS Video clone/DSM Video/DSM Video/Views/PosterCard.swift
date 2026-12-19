@@ -71,7 +71,7 @@ struct PosterCard<Art: View, Footer: View>: View {
                 .fill(Color.dsBorderStrong)
                 .frame(height: 3)
               Rectangle()
-                .fill(Color.dsAccent)
+                .fill(Color.dsProgress)
                 .frame(width: barGeo.size.width * frac, height: 3)
             }
           }

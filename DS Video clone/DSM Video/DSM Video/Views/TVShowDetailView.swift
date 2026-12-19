@@ -723,7 +723,7 @@ private struct TVShowEpisodeCard: View {
             .frame(height: 8)
             .overlay(alignment: .leading) {
               Rectangle()
-                .fill(Color.dsAccent)
+                .fill(Color.dsProgress)
                 .frame(width: Self.width * fraction)
             }
         }
@@ -962,7 +962,7 @@ private struct StillWatchingOverlay: View {
     Button(action: action) {
       Label(label, systemImage: sfSymbol)
         .font(.dsTVHeadline)
-        .foregroundStyle(.white)
+        .foregroundStyle(isPrimary ? Color.dsAccentOn : .white)
         .frame(width: 280, height: 60)
         .background(
           Group {
@@ -1472,7 +1472,7 @@ private struct iOSSeasonSection: View {
         episodeLoadTask = Task { await load() }
       }
       .font(.footnote)
-      .foregroundStyle(Color.dsAccent)
+      .foregroundStyle(Color.dsAccentText)
     }
     .padding(.horizontal, .dsSpaceLG)
     .padding(.vertical, .dsSpaceMD)

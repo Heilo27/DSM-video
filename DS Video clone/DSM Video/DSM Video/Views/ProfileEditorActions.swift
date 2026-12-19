@@ -88,7 +88,7 @@ struct ProfileEditorActions: View {
 
   private func deleteButton(fillsWidth: Bool) -> some View {
     Button(role: .destructive, action: onDelete) {
-      Label("Delete Profile", systemImage: "trash").foregroundStyle(Color.dsError)
+      Label("Delete Profile", systemImage: "trash").dsDangerInk()
     }
     .dsSecondaryButton(fillsWidth: fillsWidth)
     .focused(focus, equals: .delete)

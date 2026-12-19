@@ -36,7 +36,14 @@ struct SortChip: View {
     .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     #else
     Button(action: action) {
-      Text(label)
+      HStack(spacing: .dsSpaceXS) {
+        if isActive {
+          Image(systemName: "checkmark")
+            .font(.caption.weight(.bold))
+            .accessibilityHidden(true)
+        }
+        Text(label)
+      }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(isActive ? Color.dsAccentOn : Color.dsTextSecondary)
         .frame(minHeight: 44)
@@ -87,7 +94,13 @@ private struct TVSortChipLabel: View {
   let isActive: Bool
 
   var body: some View {
-    Text(label)
+    HStack(spacing: .dsSpaceSM) {
+      if isActive {
+        Image(systemName: "checkmark")
+          .accessibilityHidden(true)
+      }
+      Text(label)
+    }
       .font(.dsTVSectionTitle)
       .foregroundStyle(isActive ? Color.dsAccentOn : (focused ? .black : Color.dsTextSecondary))
       .frame(minHeight: 56)

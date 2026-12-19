@@ -1132,7 +1132,7 @@ struct GestureVideoPlayer: View {
             let delta = scrubTime - scrubStartTime
             Text(delta >= 0 ? "+\(formatTime(delta))" : "-\(formatTime(abs(delta)))")
                 .font(.title3.monospacedDigit())
-                .foregroundStyle(delta >= 0 ? Color.dsSuccess : Color.dsError)
+                .foregroundStyle(Color.dsTextSecondary)
         }
         .padding(.dsSpaceXXL)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: .dsRadiusLg))
@@ -2892,7 +2892,7 @@ struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.tintColor = .white
-        picker.activeTintColor = UIColor(Color.dsAccent)
+        picker.activeTintColor = UIColor(Color.dsAccentText)
         return picker
     }
 
@@ -3160,7 +3160,7 @@ private struct SubtitleAudioPickerView: View {
             }
             Spacer()
             Image(systemName: "checkmark")
-                .foregroundStyle(Color.dsAccent)
+                .foregroundStyle(Color.dsAccentText)
                 .opacity(isSelected ? 1 : 0)
                 .accessibilityHidden(!isSelected)
                 .accessibilityLabel("Selected")

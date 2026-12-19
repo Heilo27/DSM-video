@@ -207,7 +207,7 @@ struct TVSettingsView: View {
       VStack(alignment: .leading, spacing: .dsSpaceXL) {
         Image(systemName: activeRow.icon)
           .font(.system(size: 96, weight: .regular))
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.dsTextPrimary)
           .frame(height: 108, alignment: .leading)
         Text(activeRow.title)
           .font(.dsTVLargeTitle)
@@ -479,15 +479,9 @@ private struct TVSettingsRowLabel: View {
   let row: TVSettingsRow
   let value: String?
 
-  @Environment(\.dsTVFocused) private var focused
-
-  private var destructiveInk: Color {
-    focused ? Color(red: 0.62, green: 0.08, blue: 0.08) : Color.dsError
-  }
-
   var body: some View {
     if row == .signOut {
-      content.foregroundStyle(destructiveInk)
+      content.dsDangerInk()
     } else {
       content
     }

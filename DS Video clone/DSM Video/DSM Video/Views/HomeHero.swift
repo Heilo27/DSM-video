@@ -73,7 +73,7 @@ struct HomeHero: View {
           Text(eyebrow(for: current))
             .font(.dsEyebrow)
             .tracking(2)
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsTextSecondary)
 
           Text(current.title)
             .font(.dsDisplay)
@@ -255,7 +255,7 @@ struct HomeHero: View {
     HStack(spacing: 6) {
       ForEach(0..<featured.count, id: \.self) { i in
         Capsule()
-          .fill(i == index ? Color.dsAccent : Color.dsTextTertiary.opacity(0.5))
+          .fill(i == index ? Color.dsTextPrimary : Color.dsTextTertiary.opacity(0.5))
           .frame(width: i == index ? 18 : 6, height: 6)
           .animation(.easeInOut(duration: 0.3), value: index)
       }

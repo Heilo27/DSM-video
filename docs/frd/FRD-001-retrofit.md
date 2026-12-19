@@ -169,6 +169,15 @@ Cinematic, amber in Nitrate) marks what a person can press and what is selected.
 Classic and Cinematic, soft blue in Nitrate) marks how far a title was watched or downloaded. Green marks watched
 or complete. No color carries its meaning alone: an icon, a label or a shape says the same thing. Text reaches
 4.5:1 contrast on its background in every theme. The app icon keeps its red play symbol.
+Things that only decorate, such as the logo mark, eyebrow labels, step numbers and the star beside a rating,
+are neutral: the action color is never spent on something that cannot be pressed, and amber is never both the
+progress color and the rating color on one screen. Accent-colored text, icons and thin strokes use the lighter
+accent-text shade so they reach 4.5:1 on dark; the app-wide tint (tab bar and every default-tinted button or link) is that shade. A button label sits on the action
+fill in the theme's on-accent color. A sort or filter chip that is selected carries a checkmark as well as its fill.
+Progress and storage bars use the progress color, and the Continue Watching widget, which cannot read the theme,
+draws its bar in the Classic and Cinematic progress amber. A finished download shows a green check. Sign Out and
+Change Server are red because they sign the person out. Where red text sits on the white tvOS focus platter it uses
+a darker red that reaches 4.5:1 on white.
 
 **FR-310 [STATED; AMENDED 2026-12-19, hill climb round 2]** — *The Apple TV show page.* A show's page on Apple TV fills the screen with the show's art
 under a scrim, with no black band. A real backdrop is sharp and full screen. When the show has only a poster,

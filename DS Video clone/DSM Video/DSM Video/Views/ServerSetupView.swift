@@ -137,7 +137,7 @@ struct SetupConnectScreen: View {
                 .font(.footnote.weight(.semibold))
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsAccentText)
             .frame(maxWidth: .infinity, minHeight: 44)
           }
           .buttonStyle(.plain)
@@ -222,11 +222,11 @@ struct SetupConnectScreen: View {
     VStack(spacing: .dsSpaceSM) {
       ZStack {
         Circle()
-          .fill(Color.dsAccent)
+          .fill(Color.dsTextPrimary)
           .frame(width: 72, height: 72)
         Image(systemName: "play.fill")
           .font(.system(size: 28))
-          .foregroundStyle(Color.dsAccentOn)
+          .foregroundStyle(Color.dsBackground)
           .offset(x: 3)
       }
       .accessibilityHidden(true)
@@ -272,7 +272,7 @@ struct SetupConnectScreen: View {
           if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         }
         .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Color.dsAccent)
+        .foregroundStyle(Color.dsAccentText)
         .accessibilityIdentifier("setup.localNetwork.openSettings")
         #endif
       }
@@ -297,7 +297,7 @@ struct SetupConnectScreen: View {
             HStack(spacing: .dsSpaceLG) {
               Image(systemName: "server.rack")
                 .font(.system(size: 22))
-                .foregroundStyle(Color.dsAccent)
+                .foregroundStyle(Color.dsTextSecondary)
                 .frame(width: 32)
 
               VStack(alignment: .leading, spacing: 3) {
@@ -317,7 +317,7 @@ struct SetupConnectScreen: View {
                     ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 18))
                 .foregroundStyle(trimmedAddress == server.baseURL
-                                 ? Color.dsAccent : Color.dsTextMuted)
+                                 ? Color.dsAccentText : Color.dsTextMuted)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
@@ -466,7 +466,7 @@ struct SetupConnectScreen: View {
         Link(destination: RecommendedServer.downloadURL) {
           Label(ServerInstallGuide.linkTitle, systemImage: "arrow.up.right.square")
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.dsAccent)
+            .foregroundStyle(Color.dsAccentText)
         }
         .accessibilityIdentifier(A11y.Setup.installLink)
       }
@@ -531,7 +531,7 @@ struct SetupConnectScreen: View {
             .font(.footnote.weight(.semibold))
         }
         .font(.footnote.weight(.medium))
-        .foregroundStyle(Color.dsAccent)
+        .foregroundStyle(Color.dsAccentText)
         .frame(maxWidth: .infinity, minHeight: 44)
       }
       .buttonStyle(.plain)
@@ -839,7 +839,7 @@ private struct HelpTopic: View {
       HStack(spacing: .dsSpaceMD) {
         Image(systemName: icon)
           .font(.system(size: 20, weight: .medium))
-          .foregroundStyle(Color.dsAccent)
+          .foregroundStyle(Color.dsTextSecondary)
           .frame(width: 28)
           .accessibilityHidden(true)
         Text(title)
@@ -858,10 +858,10 @@ private struct HelpTopic: View {
           ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
             HStack(alignment: .top, spacing: .dsSpaceMD) {
               ZStack {
-                Circle().fill(Color.dsAccent).frame(width: 24, height: 24)
+                Circle().fill(Color.dsSurfaceRaised).frame(width: 24, height: 24)
                 Text("\(index + 1)")
                   .font(.caption.weight(.semibold))
-                  .foregroundStyle(Color.dsAccentOn)
+                  .foregroundStyle(Color.dsTextPrimary)
               }
               .accessibilityHidden(true)
               Text(step)
