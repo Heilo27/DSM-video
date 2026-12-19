@@ -308,6 +308,7 @@ platform :ios do
         app_identifier: bundle,
         platform:       "ios",
         development:    options[:development] ? true : false,
+        provisioning_name: options[:development] ? nil : "#{bundle} iOS AppStore",
         force:          options[:force] ? true : false
       )
     end
@@ -365,7 +366,12 @@ platform :ios do
       clean:          true,
       output_directory: File.join(ROOT, "build"),
       output_name:    "DSM Video.ipa",
-      xcargs:         "-allowProvisioningUpdates"
+      xcargs:         "-allowProvisioningUpdates",
+      export_team_id: TEAM_ID,
+      export_options: {
+        signingStyle: "manual",
+        provisioningProfiles: { IOS_BUNDLE_ID => "#{IOS_BUNDLE_ID} iOS AppStore" }
+      }
     )
     upload_to_testflight(
       api_key:             api_key,
