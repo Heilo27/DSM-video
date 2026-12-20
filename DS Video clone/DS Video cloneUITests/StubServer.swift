@@ -24,14 +24,21 @@ final class StubServer: @unchecked Sendable {
 
   struct Response: Sendable {
     var status: Int
-    var json: String
-    init(_ json: String, status: Int = 200) { self.json = json; self.status = status }
+    var body: Data
+    var contentType: String
+    init(_ json: String, status: Int = 200) {
+      self.init(Data(json.utf8), contentType: "application/json", status: status)
+    }
+    init(_ body: Data, contentType: String, status: Int = 200) {
+      self.body = body; self.contentType = contentType; self.status = status
+    }
   }
 
   private let queue = DispatchQueue(label: "StubServer")
   private let lock = NSLock()
   private var listener: NWListener?
   private var routes: [String: Response] = [:]
+  private var handler: (@Sendable (Request) -> Response?)?
   private var log: [Request] = []
   private var connections: [NWConnection] = []
   private var boundPort: UInt16 = 0
@@ -71,6 +78,10 @@ final class StubServer: @unchecked Sendable {
   /// Replaces (or adds) the canned answer for `path` (no query string).
   func setRoute(_ path: String, _ response: Response) {
     lock.lock(); routes[path] = response; lock.unlock()
+  }
+
+  func setHandler(_ handler: @escaping @Sendable (Request) -> Response?) {
+    lock.lock(); self.handler = handler; lock.unlock()
   }
 
   /// Every request received so far, oldest first.
@@ -138,12 +149,13 @@ final class StubServer: @unchecked Sendable {
     lock.lock()
     log.append(req)
     let canned = routes[req.path]
+    let handler = handler
     lock.unlock()
 
-    let response = canned ?? Response(#"{"error":"stub: no route"}"#, status: 404)
-    let body = Data(response.json.utf8)
+    let response = handler?(req) ?? canned ?? Response(#"{"error":"stub: no route"}"#, status: 404)
+    let body = response.body
     let head = "HTTP/1.1 \(response.status) \(response.status == 200 ? "OK" : "Stub")\r\n"
-      + "Content-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+      + "Content-Type: \(response.contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
     var out = Data(head.utf8)
     out.append(body)
     conn.send(content: out, contentContext: .finalMessage, isComplete: true,

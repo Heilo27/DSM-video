@@ -479,6 +479,13 @@ func (g *HLSGenerator) StartSession(ctx context.Context, sessionID, videoPath st
 			audioTracks = pr.AudioStreams
 			sourceBitrate = pr.Bitrate
 		}
+		if mode == RemuxOnly && startSeconds > 0 {
+			if at, kerr := p.KeyframeAtOrBefore(pctx, videoPath, startSeconds); kerr == nil {
+				startSeconds = at
+			} else {
+				log.Printf("[HLS] keyframe lookup at %.3f failed: %v", startSeconds, kerr)
+			}
+		}
 		pcancel()
 	}
 

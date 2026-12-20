@@ -1659,6 +1659,10 @@ private struct PlayerSheet: View {
   /// playlist always starts at 0 regardless, so every position reported by the player must
   /// have this added before it is stored or displayed.
   @State private var playlistTimeOffset: Double = 0
+  @State private var isConvertedStream = false
+  @State private var canReopenStream = false
+  @State private var seekTarget: Double?
+  @State private var streamSeekTask: Task<Void, Never>?
   @State private var resumeOverrideDuration: Int = 0
 
   // Autoplay next episode
@@ -1677,6 +1681,9 @@ private struct PlayerSheet: View {
           title: title,
           resumePosition: resumePosition,
           serverDuration: playbackDuration,
+          streamStart: playlistTimeOffset,
+          isConvertedStream: isConvertedStream,
+          onSeekOutsideStream: canReopenStream ? { reopenStream(at: $0) } : nil,
           chapters: chapters,
           subtitles: subtitles,
           itemID: itemID,
@@ -1723,15 +1730,8 @@ private struct PlayerSheet: View {
             dismiss()
           },
           onProgressUpdate: { position, duration in
-            // Map PLAYLIST time back to MEDIA time.
-            //
-            // When the server starts a transcode mid-file (?start=), the resulting HLS
-            // timeline still begins at 0 — so the player reports 0 at the moment playback
-            // begins 45 minutes into the film. Recording that verbatim would overwrite a
-            // good resume point with a near-zero one and report a finished film as
-            // unwatched. Everything downstream of this closure deals in media time.
-            let positionInt = Int(position) + Int(playlistTimeOffset)
-            let durationInt = Int(duration) + Int(playlistTimeOffset)
+            let positionInt = Int(position)
+            let durationInt = Int(duration)
             guard durationInt > 0 else { return }
             lastKnownDuration = durationInt
 
@@ -1896,6 +1896,8 @@ private struct PlayerSheet: View {
       subtitleOffsetRestartTask = nil
       retryTask?.cancel()
       retryTask = nil
+      streamSeekTask?.cancel()
+      streamSeekTask = nil
       // TASK-991: a reconnect still probing must not rebuild a stream for a closed player.
       recovery.cancel()
       // Release the server's transcode session now that playback is over. Detached from
@@ -2034,7 +2036,11 @@ private struct PlayerSheet: View {
     // Same reason again: only the streaming path sets this, so a retry that falls through
     // to a downloaded file (or demo) would otherwise keep the PREVIOUS attempt's offset
     // and shift every recorded position by it.
-    playlistTimeOffset = 0
+    if seekTarget == nil {
+      playlistTimeOffset = 0
+      isConvertedStream = false
+      canReopenStream = false
+    }
     isOffline = false
     downloadedPoster = nil
     streamResolvedThrough = nil
@@ -2105,7 +2111,7 @@ private struct PlayerSheet: View {
     // Only the retry / subtitle-restart / reconnect paths know a position before the
     // request; a cold open learns it from the response and is handled by the normal resume
     // path in play(_:resolvedThrough:).
-    let requestedStart = Double(resumeOverrideSeconds)
+    let requestedStart = seekTarget ?? Double(resumeOverrideSeconds)
     do {
       let (info, base) = try await appState.playbackThroughCurrentAddress(
         id: itemID, quality: appState.qualityCap, subtitleOffset: subtitleOffset,
@@ -2163,7 +2169,29 @@ private struct PlayerSheet: View {
 
   /// Puts a resolved stream on screen. Shared by the first request and the post-reconnect
   /// retry so both honour the server's start offset (the retry used to skip it).
-  private func play(_ info: PlaybackInfo, resolvedThrough base: URL) async {
+  private func play(_ opened: PlaybackInfo, resolvedThrough openedBase: URL) async {
+    var info = opened
+    var base = openedBase
+    var requested = seekTarget ?? Double(resumeOverrideSeconds)
+    let opening = seekTarget ?? openingPosition(
+      saved: info.resumePositionSeconds, duration: info.durationSeconds ?? 0)
+    if let coldStart = StreamReach.coldStart(
+      opening: opening, requested: requested, isConverted: info.isConverted,
+      reportedStart: info.startSeconds) {
+      let first = info.resolvedSessionID
+      if let (atPosition, newBase) = try? await appState.playbackThroughCurrentAddress(
+        id: itemID, quality: appState.qualityCap, subtitleOffset: subtitleOffset,
+        startSeconds: coldStart) {
+        if let first { await appState.api.stopPlayback(sessionID: first) }
+        info = atPosition
+        base = newBase
+        requested = coldStart
+      }
+    }
+    guard !Task.isCancelled else {
+      if let sid = info.resolvedSessionID { await appState.api.stopPlayback(sessionID: sid) }
+      return
+    }
     await releaseActiveSession()
     activeSessionID = info.resolvedSessionID
     guard let url = info.streamUrl ?? info.hlsMasterUrl else {
@@ -2174,12 +2202,11 @@ private struct PlayerSheet: View {
     // BEGINS there — seeking again would jump an extra `startSeconds` into the film.
     let serverStart = info.startSeconds ?? 0
     playlistTimeOffset = serverStart
-    if serverStart > 0 {
-      resumePosition = 0
-    } else {
-      resumePosition = openingPosition(
-        saved: info.resumePositionSeconds, duration: info.durationSeconds ?? 0)
-    }
+    isConvertedStream = info.isConverted
+    canReopenStream = StreamReach.canReopen(
+      isConverted: info.isConverted, requested: requested, reportedStart: info.startSeconds)
+    resumePosition = serverStart > 0 ? 0 : opening
+    seekTarget = nil
     resumeOverrideSeconds = 0
     resumeOverrideDuration = 0
     chapters = info.chapters ?? []
@@ -2221,6 +2248,8 @@ private struct PlayerSheet: View {
   /// Replaces any rebuild in flight, so the two never fetch side by side.
   private func retryPlayback() {
     recovery.cancel()
+    streamSeekTask?.cancel()
+    seekTarget = nil
     // TASK-719: snapshot the position BEFORE start() wipes the sync trackers, so the retry
     // resumes where the user was and a quick dismiss afterward still records progress.
     snapshotResumePoint()
@@ -2228,6 +2257,29 @@ private struct PlayerSheet: View {
     error = nil
     retryTask?.cancel()
     retryTask = Task { await start() }
+  }
+
+  private func reopenStream(at target: Double) {
+    streamSeekTask?.cancel()
+    recovery.cancel()
+    retryTask?.cancel()
+    livePosition = Int(target)
+    streamSeekTask = Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled else { return }
+      let duration = lastKnownDuration
+      seekTarget = target
+      resumeOverrideSeconds = Int(target)
+      resumeOverrideDuration = duration
+      await start()
+      guard !Task.isCancelled else { return }
+      seekTarget = nil
+      if error != nil {
+        playbackURL = nil
+        livePosition = Int(target)
+        lastKnownDuration = duration
+      }
+    }
   }
 
   private func rebuildStream(after trigger: StreamRecovery.Trigger) async {

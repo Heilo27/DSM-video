@@ -42,6 +42,9 @@ struct GestureVideoPlayer: View {
     /// too short while transcoding and the scrubber pins to the end. When this is set
     /// and larger than playerItem.duration, the player uses it instead. 0 = unknown.
     var serverDuration: Double = 0
+    var streamStart: Double = 0
+    var isConvertedStream: Bool = false
+    var onSeekOutsideStream: ((Double) -> Void)?
     var chapters: [Chapter] = []
     // TASK-828: server-supplied subtitle semantics (full/forced/image + autoEnable).
     // Empty for offline downloads and older servers; the player then falls back to
@@ -137,6 +140,8 @@ struct GestureVideoPlayer: View {
     @State private var isSeekInProgress: Bool = false
     @State private var pendingSeekTarget: Double? = nil
     @State private var pendingSeekTight: Bool = false
+    @State private var awaitingStreamAt: Double?
+    @State private var resumePausedAfterSwap = false
 
     @State private var isAdjustingVolume: Bool = false
     @State private var volumeLevel: Float = 0.5
@@ -248,6 +253,7 @@ struct GestureVideoPlayer: View {
                 loadTrickplay()
                 #endif
             }
+            .onChange(of: url) { _, _ in swapStream() }
             .onDisappear {
                 cleanup()
                 // Ensure portrait is restored if the player was dismissed via
@@ -1723,7 +1729,10 @@ struct GestureVideoPlayer: View {
             object: playerItem,
             queue: .main
         ) { _ in
-            Task { @MainActor in isBuffering = true }
+            Task { @MainActor in
+                guard awaitingStreamAt == nil else { return }
+                isBuffering = true
+            }
         }
 
         failedToEndObserver = NotificationCenter.default.addObserver(
@@ -1733,6 +1742,7 @@ struct GestureVideoPlayer: View {
         ) { note in
             let underlying = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             Task { @MainActor in
+                guard awaitingStreamAt == nil else { return }
                 isBuffering = false
                 playerError = underlying.map { Self.friendlyPlayerError($0, localNetworkDenied: localNetworkDenied) }
                     ?? "Lost connection to the server. Check that your NAS is reachable, then try again." 
@@ -1775,6 +1785,7 @@ struct GestureVideoPlayer: View {
             .receive(on: DispatchQueue.main)
             .sink { status in
                 Task { @MainActor in
+                    guard awaitingStreamAt == nil else { return }
                     isPlaying = status == .playing
                     isBuffering = status == .waitingToPlayAtSpecifiedRate
                 }
@@ -1790,6 +1801,7 @@ struct GestureVideoPlayer: View {
                 if status == .failed {
                     let failure = playerItem?.error
                     Task { @MainActor in
+                        guard awaitingStreamAt == nil else { return }
                         playerError = failure.map {
                             GestureVideoPlayer.friendlyPlayerError($0, localNetworkDenied: localNetworkDenied)
                         } ?? "Unable to play this video."
@@ -1815,6 +1827,9 @@ struct GestureVideoPlayer: View {
         if serverDuration > 0 {
             duration = serverDuration
         }
+        if streamStart > 0 && currentTime == 0 {
+            currentTime = streamStart
+        }
 
         // Observe duration and seek to resume position when ready. Use the LARGER of
         // the playlist duration and the server's known full runtime: a live-window HLS
@@ -1828,7 +1843,7 @@ struct GestureVideoPlayer: View {
                 if dur.isNumeric {
                     let secs = CMTimeGetSeconds(dur)
                     Task { @MainActor in
-                        duration = max(secs, serverDuration)
+                        duration = max(secs + streamStart, serverDuration)
                         let effective = duration
                         if !hasResumedPosition && resumePosition > 0 && resumePosition < effective {
                             hasResumedPosition = true
@@ -1846,8 +1861,8 @@ struct GestureVideoPlayer: View {
         timeObserver = player?.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
             let secs = CMTimeGetSeconds(time)
             Task { @MainActor in
-                if !isScrubbing {
-                    currentTime = secs
+                if !isScrubbing && awaitingStreamAt == nil {
+                    currentTime = secs + streamStart
                     onProgressUpdate?(currentTime, duration)
                     updateNowPlayingPlayback()
                 }
@@ -1863,9 +1878,47 @@ struct GestureVideoPlayer: View {
             }
             .store(in: &cancellables)
 
-        player?.rate = playbackRate
+        if resumePausedAfterSwap {
+            resumePausedAfterSwap = false
+        } else {
+            player?.rate = playbackRate
+        }
         scheduleHideControls()
         setupNowPlaying()
+    }
+
+    private func swapStream() {
+        guard let old = player else { return }
+        let target = awaitingStreamAt ?? streamStart
+        releaseObservers(of: old)
+        old.pause()
+        player = nil
+        awaitingStreamAt = nil
+        isSeekInProgress = false
+        pendingSeekTarget = nil
+        pendingSeekTight = false
+        didApplyForcedSubtitle = false
+        hasResumedPosition = false
+        playerError = nil
+        isBuffering = true
+        currentTime = target
+        setupPlayer()
+        setupVolumeObserver()
+    }
+
+    private func releaseObservers(of player: AVPlayer?) {
+        if let observer = timeObserver {
+            player?.removeTimeObserver(observer)
+            timeObserver = nil
+        }
+        for observer in [stallObserver, failedToEndObserver, downloadDeletedObserver] {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+        stallObserver = nil
+        failedToEndObserver = nil
+        downloadDeletedObserver = nil
+        didRegisterVolumeObserver = false
+        cancellables.removeAll()
     }
 
     // MARK: - Trick-play (TASK-740)
@@ -2096,24 +2149,12 @@ struct GestureVideoPlayer: View {
         controlsHideTask?.cancel()
         #if os(tvOS)
         #endif
-        if let observer = timeObserver {
-            player?.removeTimeObserver(observer)
-            timeObserver = nil
-        }
-        for observer in [interruptionObserver, routeChangeObserver, stallObserver,
-                         failedToEndObserver, downloadDeletedObserver] {
+        releaseObservers(of: player)
+        for observer in [interruptionObserver, routeChangeObserver] {
             if let observer { NotificationCenter.default.removeObserver(observer) }
         }
         interruptionObserver = nil
         routeChangeObserver = nil
-        stallObserver = nil
-        failedToEndObserver = nil
-        downloadDeletedObserver = nil
-        // Must reset alongside the tokens: the subscription it guards lives in
-        // `cancellables`, which is torn down here too. Leaving it true would make the
-        // guard permanent and a re-presented player would never track volume again —
-        // turning a duplicate-registration bug into a missing-feature one.
-        didRegisterVolumeObserver = false
         player?.pause()
         #if os(iOS) || os(tvOS)
         // AVAudioSession.setActive can block on the main thread (hang risk). Teardown
@@ -2128,7 +2169,6 @@ struct GestureVideoPlayer: View {
         }
         #endif
         player = nil
-        cancellables.removeAll()
         // Only post playerDidDismiss if setupPlayer actually ran (TASK-430).
         if didSetupPlayer {
           NotificationCenter.default.post(name: .playerDidDismiss, object: nil)
@@ -2138,6 +2178,10 @@ struct GestureVideoPlayer: View {
     private func togglePlayPause() {
         guard Self.transportCommandsEnabled(playerError: playerError) else { return }
         Haptics.play(.medium)
+        if awaitingStreamAt != nil {
+            resumePausedAfterSwap.toggle()
+            return
+        }
         if isPlaying {
             player?.pause()
             hideControlsTask?.cancel() // Keep controls visible when paused
@@ -2157,6 +2201,17 @@ struct GestureVideoPlayer: View {
     ///   without the multi-segment overshoot that .positiveInfinity caused.
     private func seek(to time: Double, tight: Bool = false) {
         guard Self.transportCommandsEnabled(playerError: playerError) else { return }
+        if let onSeekOutsideStream, needsNewStream(for: time) {
+            if awaitingStreamAt == nil {
+                resumePausedAfterSwap = (player?.timeControlStatus ?? .paused) == .paused
+            }
+            awaitingStreamAt = time
+            currentTime = time
+            isBuffering = true
+            player?.pause()
+            onSeekOutsideStream(time)
+            return
+        }
         // Coalesce rapid seeks. If a seek is already running, just record the
         // latest target (overwriting any earlier pending one) and bail — the
         // completion handler will drain to it. This prevents AVPlayer from
@@ -2169,7 +2224,7 @@ struct GestureVideoPlayer: View {
         }
 
         isSeekInProgress = true
-        let cmTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+        let cmTime = CMTime(seconds: max(0, time - streamStart), preferredTimescale: CMTimeScale(NSEC_PER_SEC))
         let toleranceBefore: CMTime
         let toleranceAfter: CMTime
         if tight {
@@ -2200,6 +2255,15 @@ struct GestureVideoPlayer: View {
                 }
             }
         }
+    }
+
+    private func needsNewStream(for time: Double) -> Bool {
+        if awaitingStreamAt != nil { return true }
+        let item = player?.currentItem
+        let end = item?.seekableTimeRanges.last.map { CMTimeGetSeconds($0.timeRangeValue.end) }
+        return StreamReach.needsNewStream(
+            target: time, streamStart: streamStart, seekableEnd: end,
+            isComplete: item?.duration.isNumeric ?? false, isConverted: isConvertedStream)
     }
 
     private func skipForward() {

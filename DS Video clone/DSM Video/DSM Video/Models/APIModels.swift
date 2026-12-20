@@ -468,6 +468,8 @@ struct PlaybackInfo: Decodable {
   // forced track should auto-enable (translation of foreign scenes).
   let subtitles: [Subtitle]?
 
+  var isConverted: Bool { kind == "hls" }
+
   /// The session id, falling back to parsing it out of the stream URL for older servers.
   ///
   /// Both URL shapes are `/api/v1/playback/{sessionId}/...`, so the id is the path

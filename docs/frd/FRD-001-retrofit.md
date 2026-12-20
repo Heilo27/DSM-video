@@ -588,6 +588,15 @@ the next episode.
 identity and records the finished episode as watched; the final episode of a show offers no countdown.
 **FR-069 [INFERRED]** — A user's own seeking — including repeated seeks on a transcoded stream — never
 leaves them unable to continue playing the title.
+**FR-320 [STATED, Ryan, 2026-12-20]** — *A scrub always moves the video.* On iPhone, iPad and Apple TV, a seek
+(slider, swipe, skip, chapter, skip intro, lock screen) to any point of a title plays from that point, also
+while the server is still converting the title. If the server has not converted that point yet, the player
+keeps the last picture, shows that it is loading, and starts a new stream at the point. A paused title stays
+paused. The time, the chapters and the saved position are always positions in the title, not in the stream.
+A saved position (FR-051) opens the same way: the title starts there and does not start at 0:00 and jump later.
+When the server copies the picture without a new encode, playback starts at the nearest keyframe before the
+point, and picture and sound start together. The server reports that keyframe as the start position.
+A server that does not support a start position keeps the old limit: only the converted part can be reached.
 **FR-070 [INFERRED]** — Double-triggering Play yields exactly one playback session.
 *Clarified (TASK-1010):* a shortcut that starts playback (FR-071's list) opens the player once, on
 arrival at the title's detail screen. Coming back to that screen (closing the player, going back from

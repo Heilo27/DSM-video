@@ -4169,6 +4169,7 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 			}
 			ps.HLSDir = hlsSession.OutputDir
 			audioStreams = hlsSession.AudioTracks
+			startSeconds = hlsSession.StartSeconds
 		} else {
 			// No HLS generator - fall back to direct serving for web clients
 			// (browser may or may not handle the format, but it's better than nothing)
