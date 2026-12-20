@@ -659,6 +659,20 @@ struct ServerVersion: Decodable {
   let capabilities: [String]
 }
 
+struct NormalizeStatusResponse: Decodable {
+  struct Entry: Decodable, Identifiable, Equatable {
+    let itemId: String
+    let code: String?
+    let path: String?
+
+    var id: String { itemId }
+    var fileName: String { path.map { ($0 as NSString).lastPathComponent } ?? itemId }
+  }
+
+  let enabled: Bool
+  let retired: [Entry]?
+}
+
 struct SyncStatusResponse: Decodable {
   let itemSeq: Int
   let progressSeq: Int

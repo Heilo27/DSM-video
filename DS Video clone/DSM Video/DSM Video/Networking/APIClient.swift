@@ -522,6 +522,11 @@ struct APIClient {
                       response: SyncStatusResponse.self, timeoutInterval: timeout)
   }
 
+  func normalizeStatus() async throws -> NormalizeStatusResponse {
+    try await request(path: "/api/v1/admin/normalize/status", method: "GET", body: Optional<Int>.none,
+                      response: NormalizeStatusResponse.self)
+  }
+
   func syncHeartbeat() async throws -> SyncHeartbeatResponse {
     // authorized: true — heartbeat is user-scoped; Bearer token required (TASK-429).
     try await request(path: "/api/v1/sync/heartbeat", method: "GET", body: Optional<Int>.none,

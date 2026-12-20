@@ -158,7 +158,7 @@ func TestWorkerRetiresItemWhoseOutputFailsVerify(t *testing.T) {
 	if !retired {
 		t.Fatal("item whose output failed verify was not retired; every scan would re-convert it")
 	}
-	if !strings.Contains(reason, "truncated") {
+	if !strings.Contains(reason.Reason, "truncated") {
 		t.Errorf("retirement reason %q does not carry the verify failure", reason)
 	}
 	if _, err := os.Stat(src); err != nil {

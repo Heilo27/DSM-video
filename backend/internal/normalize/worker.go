@@ -82,7 +82,7 @@ type NormalizeWorker struct {
 	// Deliberately in-memory only: a restart clears it, so a genuinely fixed file
 	// (user replaced the corrupt download, removed the duplicate) gets another chance
 	// without any manual reset. The value records why, for the status endpoint/log.
-	permaFailed map[string]string
+	permaFailed map[string]Skip
 }
 
 // Tunables. queueCapacity bounds memory if a huge first scan enqueues thousands of
@@ -120,7 +120,7 @@ func NewNormalizeWorker(
 		queue:       make(chan queueItem, queueCapacity),
 		queued:      make(map[string]struct{}),
 		converting:  make(map[string]struct{}),
-		permaFailed: make(map[string]string),
+		permaFailed: make(map[string]Skip),
 	}
 }
 
@@ -215,22 +215,26 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 		// ffprobe can't read the file — corrupt, truncated, or not really video. This
 		// will fail identically on every future scan, so retire it instead of looping.
 		log.Printf("[normalize] probe failed for %s (%s) — giving up (will retry after a server restart): %v", item.itemID, item.path, probeErr)
-		w.markPermaFailed(item.itemID, "ffprobe could not read the file")
+		w.markPermaFailed(item.itemID, Skip{SkipUnreadable, "ffprobe could not read the file"})
 		return
 	}
 	action := Decide(probe, filepath.Ext(item.path))
 	if action == ActionSkip {
+		if hasImageSubtitles(probe) {
+			w.markPermaFailed(item.itemID, Skip{SkipPictureSubtitles, "MP4 cannot hold its picture subtitles"})
+		}
 		return
 	}
 
-	// Check the clobber condition BEFORE spending the encode, not just after. The
-	// post-convert guard below is the authoritative one (the target could appear while
-	// we encode), but without this pre-check a blocked item pays for a full re-encode
-	// on every single scan before being thrown away — observed in production as the
-	// same .AVI burning four encodes in two hours. Cheap stat, saves hours of NAS CPU.
-	if wouldClobber(item.path, TargetOutputPath(item.path)) {
-		log.Printf("[normalize] target for %s already exists as a different file — skipping before encode (delete whichever copy you don't want)", item.path)
-		w.markPermaFailed(item.itemID, "conversion target already exists as a different file")
+	target, duplicate := w.chooseTarget(ctx, prober, probe, item.path)
+	if duplicate != "" {
+		log.Printf("[normalize] %s is already converted as %s, skipping", item.path, duplicate)
+		w.markPermaFailed(item.itemID, Skip{SkipDuplicate, "already converted as " + filepath.Base(duplicate)})
+		return
+	}
+	if target == "" {
+		log.Printf("[normalize] no free name for the conversion of %s, skipping", item.path)
+		w.markPermaFailed(item.itemID, Skip{SkipNoFreeName, "no free name for the converted file"})
 		return
 	}
 
@@ -264,7 +268,7 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 		var verr *VerifyError
 		if errors.As(err, &verr) {
 			log.Printf("[normalize] %s failed verification — giving up (will retry after a server restart)", item.itemID)
-			w.markPermaFailed(item.itemID, "converted file failed verification: "+verr.Reason)
+			w.markPermaFailed(item.itemID, Skip{SkipCheckFailed, "converted file failed verification: " + verr.Reason})
 		}
 		return
 	}
@@ -273,8 +277,6 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 	// window: mark IsConverting, back up the original, swap the new file into place,
 	// then unmark. This is the only span during which handlePlayback should 409 —
 	// it lasts a couple of filesystem renames, not the whole encode.
-	target := TargetOutputPath(item.path)
-
 	w.mu.Lock()
 	w.converting[item.itemID] = struct{}{}
 	w.mu.Unlock()
@@ -284,21 +286,9 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 		w.mu.Unlock()
 	}()
 
-	// Worf P1-4 (TASK-755): refuse to clobber a pre-existing UNRELATED file. When the
-	// conversion target differs from the source (e.g. Movie.mkv → Movie.mp4) a DIFFERENT
-	// Movie.mp4 may already exist as its own library item; os.Rename would destroy it with
-	// no backup. If target != source and target already exists on disk, abort this
-	// conversion: drop the temp, leave the original untouched, warn. (When target == source
-	// the original is about to be moved into the backup tree below, so a same-name swap is
-	// safe and is NOT blocked here.)
 	if wouldClobber(item.path, target) {
-		// The destination name is taken by an unrelated file (typically the SAME title
-		// already converted, e.g. "Movie.AVI" beside an existing "Movie.mp4"). Nothing
-		// about a later scan changes this, and we've already burned a full encode to get
-		// here — retire it so we don't pay that cost again on every scan.
-		log.Printf("[normalize] target %s already exists as a different file — aborting conversion of %s to avoid clobber (giving up; delete whichever copy you don't want)", target, item.path)
+		log.Printf("[normalize] target %s appeared during the conversion of %s, discarding the result; the next scan retries", target, item.path)
 		_ = os.Remove(outTmp)
-		w.markPermaFailed(item.itemID, "conversion target already exists as a different file")
 		return
 	}
 
@@ -343,7 +333,7 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 // same-name swap is always safe. A different-path target that already exists on disk is a
 // separate file (its own library item) and must not be overwritten.
 // markPermaFailed retires itemID from future scans, recording why. See permaFailed.
-func (w *NormalizeWorker) markPermaFailed(itemID, reason string) {
+func (w *NormalizeWorker) markPermaFailed(itemID string, reason Skip) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.permaFailed[itemID] = reason
@@ -360,7 +350,7 @@ type Stats struct {
 	Converting int `json:"converting"`
 	// Retired are items that failed deterministically and won't be retried until
 	// the server restarts, mapped to the reason.
-	Retired map[string]string `json:"retired"`
+	Retired map[string]Skip `json:"retired"`
 	// MaxHeight is the normalization height cap — surfaced because it silently
 	// determines whether conversions downscale the user's originals.
 	MaxHeight int `json:"maxHeight"`
@@ -415,7 +405,7 @@ func (w *NormalizeWorker) Stats() Stats {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	retired := make(map[string]string, len(w.permaFailed))
+	retired := make(map[string]Skip, len(w.permaFailed))
 	for k, v := range w.permaFailed {
 		retired[k] = v
 	}
@@ -429,13 +419,13 @@ func (w *NormalizeWorker) Stats() Stats {
 }
 
 // PermaFailed returns a snapshot of retired items → reason, for logging/diagnostics.
-func (w *NormalizeWorker) PermaFailed() map[string]string {
+func (w *NormalizeWorker) PermaFailed() map[string]Skip {
 	if w == nil {
 		return nil
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := make(map[string]string, len(w.permaFailed))
+	out := make(map[string]Skip, len(w.permaFailed))
 	for k, v := range w.permaFailed {
 		out[k] = v
 	}

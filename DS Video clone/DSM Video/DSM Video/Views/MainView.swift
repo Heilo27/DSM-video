@@ -1651,6 +1651,9 @@ struct SettingsView: View {
         }
         .accessibilityLabel(SettingsText.diagnosticLog)
         .accessibilityHint("Recent activity, for troubleshooting sign-in and loading problems")
+        #if !os(tvOS)
+        NotConvertedFilesRow()
+        #endif
         Button {
           showChangeServerConfirm = true
         } label: {

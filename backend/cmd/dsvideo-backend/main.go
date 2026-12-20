@@ -7314,8 +7314,8 @@ func (s *Server) handleAdminNormalizeStatus(w http.ResponseWriter, r *http.Reque
 	// Decode item IDs (hex of the path) back to paths so the response is readable
 	// without a second lookup — the whole point is answering the question in one call.
 	retired := make([]map[string]string, 0, len(st.Retired))
-	for id, reason := range st.Retired {
-		entry := map[string]string{"itemId": id, "reason": reason}
+	for id, skip := range st.Retired {
+		entry := map[string]string{"itemId": id, "code": skip.Code, "reason": skip.Reason}
 		if p, err := hex.DecodeString(strings.TrimPrefix(id, "it_")); err == nil {
 			entry["path"] = string(p)
 		}

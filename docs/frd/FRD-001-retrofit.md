@@ -560,6 +560,18 @@ library scans: the title is left as it is, with the reason recorded, until the s
 is pointless, since the same source fails the same way, and each attempt costs a full conversion on the
 NAS. A cancelled or crashed conversion is not a failed check and is retried.
 
+A file with the same name does not stop a conversion [Ryan, 2026-12-20]. When "Film.mp4" already exists beside
+"Film.mkv" and is a different version, the converted file is saved as "Film (2).mp4" (then "(3)", up to "(9)").
+The server never overwrites the existing file. Two files are the same version when their lengths differ by
+2 seconds or less and they have the same picture height and the same number of audio tracks. The server does
+not convert a file whose same version is already there.
+
+The server keeps a list of the files that it does not convert, each with a reason: a converted copy exists,
+picture subtitles that MP4 cannot hold, an unreadable file, a failed check, or no free name. The list starts
+again when the server restarts. On iPhone and iPad, Settings > Server > Files Not Converted shows the list to
+an admin, in groups with a plain explanation of each reason. The row is hidden when the list is empty or when
+the server does not give the list to this user.
+
 Embedded text subtitles are ready before the first play [TASK-1071]. When a file is first scanned,
 and again after library normalization swaps it, the server extracts all of its embedded text
 subtitle tracks (SRT, ASS, mov_text) in the background in one pass over the file, through the

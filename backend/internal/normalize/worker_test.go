@@ -117,7 +117,7 @@ func TestPermaFailedStopsRequeue(t *testing.T) {
 	w.mu.Lock()
 	delete(w.queued, "bad1")
 	w.mu.Unlock()
-	w.markPermaFailed("bad1", "ffprobe could not read the file")
+	w.markPermaFailed("bad1", Skip{SkipUnreadable, "ffprobe could not read the file"})
 
 	// A later scan re-enqueues — must be ignored now.
 	w.Enqueue("bad1", "/v/corrupt.mkv", "/v")
@@ -131,15 +131,15 @@ func TestPermaFailedStopsRequeue(t *testing.T) {
 		t.Errorf("queue len = %d, want 1 — retirement leaked to an unrelated item", len(w.queue))
 	}
 
-	if got := w.PermaFailed(); got["bad1"] == "" {
+	if got := w.PermaFailed(); got["bad1"].Code == "" {
 		t.Error("PermaFailed() should report a reason for bad1")
 	} else if _, leaked := got["good1"]; leaked {
 		t.Error("PermaFailed() must not contain healthy items")
 	}
 
 	// Snapshot must be a copy — mutating it can't corrupt worker state.
-	w.PermaFailed()["bad1"] = "tampered"
-	if w.PermaFailed()["bad1"] == "tampered" {
+	w.PermaFailed()["bad1"] = Skip{Code: "tampered"}
+	if w.PermaFailed()["bad1"].Code == "tampered" {
 		t.Error("PermaFailed() returned a live map, not a snapshot")
 	}
 }

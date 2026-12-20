@@ -3,9 +3,9 @@ import XCTest
 @MainActor
 final class ScrubConvertingFilmUITests: XCTestCase {
 
-  private static let filmSeconds = 3600
-  private static let convertedSegments = 4
-  private static let playbackPath = "/api/v1/items/m1/playback"
+  nonisolated private static let filmSeconds = 3600
+  nonisolated private static let convertedSegments = 4
+  nonisolated private static let playbackPath = "/api/v1/items/m1/playback"
 
   private var server: StubServer!
 
