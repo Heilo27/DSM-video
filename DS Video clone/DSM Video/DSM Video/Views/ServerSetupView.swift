@@ -239,7 +239,7 @@ struct SetupConnectScreen: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityAddTraits(.isHeader)
 
-      Text(isReturningUser ? "Sign in to your NAS." : "Your NAS, beautifully.")
+      Text(isReturningUser ? "Sign in to your NAS." : AppInfo.tagline)
         .font(.subheadline)
         .foregroundStyle(Color.dsTextSecondary)
         .multilineTextAlignment(.center)

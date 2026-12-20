@@ -7,4 +7,5 @@ import Foundation
 /// is a separate product and must not be changed.
 enum AppInfo {
     static let displayName = "DSM Video"
+    static let tagline = "Your videos, your way."
 }

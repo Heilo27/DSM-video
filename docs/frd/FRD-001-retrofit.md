@@ -212,6 +212,13 @@ downloaded title opens, its progress starts from nothing. Closing it before it p
 saves the position of a title watched earlier. When a profile is deleted, its places in downloaded titles leave
 the device with the rest of its progress.
 
+**FR-319 [STATED, Ryan, 2026-12-19]** — *The app has one name and one tag line everywhere.* The name is "DSM Video"
+and the tag line is "Your videos, your way." Both show on the Apple TV home screen banner and, for a first sign-in,
+on the iPhone and iPad sign-in screen. The Apple TV icon is a red play triangle in a true circle, never stretched,
+and its triangle, circle and background move separately when the icon is selected. The banner is drawn from the same
+name and tag line the app shows, so a change to either one means drawing the artwork again
+(`scripts/render-tv-artwork.swift`).
+
 **FR-316 [STATED, Ryan, 2026-12-19]** — *iPhone and iPad match the Apple TV design.* The three apps read as one
 product while each stays native to touch. One name per action everywhere: "Sign Out" (never Logout or Log Out),
 "Fix Show Info", "Fix Movie Info" and "Fix Episode Info". iPhone and iPad Settings use the same section names and
