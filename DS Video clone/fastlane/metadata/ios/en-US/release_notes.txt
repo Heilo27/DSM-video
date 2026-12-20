@@ -1,16 +1,8 @@
-NEW LOOK
-• iPhone, iPad and Apple TV now share one design, with clearer Settings and show pages.
-• Each color has one meaning: red is for errors and actions that delete or sign out, and a separate color shows how far you have watched.
-• Show pages now have a synopsis when your server has one.
-
-BETTER
-• Quiet text is easier to read in every theme.
-• The featured title on Home stays still when Reduce Motion or VoiceOver is on.
-• Signing out now tells you that downloads are deleted, and sends your latest watch progress to your server first.
-
 FIXED
-• Start Over always starts at the beginning.
-• A downloaded title no longer picks up the saved position of another title.
-• Signing in after your NAS has been idle is more reliable: the app asks again when the NAS is slow to answer.
+• When you move the slider in a video that your server is still converting, the video now goes to the point you chose.
+• A saved position in such a video opens at that point.
 
-Update DSVideoServer on your NAS to 0.3.9-0012 to get show synopses and corrected cast photos.
+NEW
+• Settings > Server shows an administrator which files your server does not convert, and why.
+
+Update DSVideoServer on your NAS to 0.3.9-0013 to get all of these changes.
