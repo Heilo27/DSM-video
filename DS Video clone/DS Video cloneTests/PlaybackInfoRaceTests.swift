@@ -94,6 +94,6 @@ struct PlaybackInfoRaceTests {
       guarded += source.components(separatedBy: ".playbackThroughCurrentAddress(").count - 1
     }
     #expect(direct == ["ItemDetailView.swift"], "only playbackThroughCurrentAddress asks directly")
-    #expect(guarded == 4, "player, reconnect retry, download, download restart")
+    #expect(guarded == 5, "player, saved position of a converting title, reconnect retry, download, download restart")
   }
 }
