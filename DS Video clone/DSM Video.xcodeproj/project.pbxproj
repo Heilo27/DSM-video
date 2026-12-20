@@ -87,6 +87,18 @@
 		F4468F162F0EDAAD008B87E6 /* DSM VideoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DSM VideoUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AB0000000000000000000010 /* Exceptions for "DS Video cloneUITests" folder in "DSM Video tvOSUITests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ServerUpdateNoticeUITests.swift,
+				StubServer.swift,
+				UITestSupport.swift,
+			);
+			target = AB0000000000000000000001 /* DSM Video tvOSUITests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AB0000000000000000000008 /* DS Video clone tvOSUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -112,6 +124,7 @@
 		F4468F192F0EDAAD008B87E6 /* DS Video cloneUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				AB0000000000000000000010 /* Exceptions for "DS Video cloneUITests" folder in "DSM Video tvOSUITests" target */,
 			);
 			path = "DS Video cloneUITests";
 			sourceTree = "<group>";

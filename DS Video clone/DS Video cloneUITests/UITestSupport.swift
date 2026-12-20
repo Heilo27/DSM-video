@@ -95,6 +95,7 @@ extension XCTestCase {
     )
   }
 
+  #if !os(tvOS)
   /// Taps a text field, waits until it actually holds keyboard focus, then types.
   ///
   /// A bare `tap(); typeText()` races the form: when the keyboard rises after the previous
@@ -133,6 +134,7 @@ extension XCTestCase {
     guard done.waitForExistence(timeout: 2), done.isHittable else { return }
     done.tap()
   }
+  #endif
 
   /// Asserts an element disappears, by identity — never by position.
   func requireDisappears(
@@ -244,6 +246,9 @@ enum UIID {
     static let emptyState = "shared.emptyState"
     static let errorState = "shared.errorState"
     static let offlineBanner = "shared.offlineBanner"
+    static let serverUpdateTitle = "shared.serverUpdate.title"
+    static let serverUpdateDownload = "shared.serverUpdate.download"
+    static let serverUpdateDismiss = "shared.serverUpdate.dismiss"
   }
 
   /// Mirror of A11y.Profile (App/AccessibilityIDs.swift); a drifted value makes the test queries miss.
