@@ -2205,7 +2205,7 @@ private struct PlayerSheet: View {
     isConvertedStream = info.isConverted
     canReopenStream = StreamReach.canReopen(
       isConverted: info.isConverted, requested: requested, reportedStart: info.startSeconds)
-    resumePosition = serverStart > 0 ? 0 : opening
+    resumePosition = canReopenStream && requested > 0 ? 0 : opening
     seekTarget = nil
     resumeOverrideSeconds = 0
     resumeOverrideDuration = 0

@@ -1,6 +1,8 @@
 import Foundation
 
 nonisolated enum StreamReach {
+    static let longestKeyframeGap: Double = 30
+
     static func needsNewStream(target: Double, streamStart: Double, seekableEnd: Double?,
                                isComplete: Bool, isConverted: Bool) -> Bool {
         guard isConverted else { return false }
@@ -18,6 +20,6 @@ nonisolated enum StreamReach {
 
     static func canReopen(isConverted: Bool, requested: Double, reportedStart: Double?) -> Bool {
         guard isConverted, let reportedStart else { return false }
-        return requested == 0 || reportedStart > 0
+        return requested - reportedStart <= longestKeyframeGap
     }
 }

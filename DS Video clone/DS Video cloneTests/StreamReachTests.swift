@@ -44,6 +44,7 @@ struct StreamReachTests {
   func noLoopOnOldServers() {
     #expect(StreamReach.canReopen(isConverted: true, requested: 0, reportedStart: 0))
     #expect(StreamReach.canReopen(isConverted: true, requested: 900, reportedStart: 893))
+    #expect(StreamReach.canReopen(isConverted: true, requested: 5, reportedStart: 0))
     #expect(!StreamReach.canReopen(isConverted: true, requested: 900, reportedStart: 0))
     #expect(!StreamReach.canReopen(isConverted: true, requested: 0, reportedStart: nil))
     #expect(!StreamReach.canReopen(isConverted: false, requested: 0, reportedStart: 0))

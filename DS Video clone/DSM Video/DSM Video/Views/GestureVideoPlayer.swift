@@ -2180,6 +2180,7 @@ struct GestureVideoPlayer: View {
         Haptics.play(.medium)
         if awaitingStreamAt != nil {
             resumePausedAfterSwap.toggle()
+            isPlaying = !resumePausedAfterSwap
             return
         }
         if isPlaying {
