@@ -1,6 +1,5 @@
 FIXED
 • When you move the slider in a video that your server is still converting, the video now goes to the point you chose.
 • A saved position in such a video opens at that point.
-• The app icon is round in the menu, and the banner shows the name DSM Video.
 
-Update DSVideoServer on your NAS to 0.3.9-0015 to get all of these changes. It also keeps 5.1 surround sound in converted videos, and repairs videos that play with jumps.
+Update DSVideoServer on your NAS to 0.3.9-0015 to get all of these changes. It also keeps 5.1 surround sound in converted videos, and repairs new videos that would play with jumps.

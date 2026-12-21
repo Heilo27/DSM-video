@@ -5,4 +5,4 @@ FIXED
 NEW
 • Settings > Server shows an administrator which files your server does not convert, and why.
 
-Update DSVideoServer on your NAS to 0.3.9-0015 to get all of these changes. It also keeps 5.1 surround sound in converted videos, and repairs videos that play with jumps.
+Update DSVideoServer on your NAS to 0.3.9-0015 to get all of these changes. It also keeps 5.1 surround sound in converted videos, and repairs new videos that would play with jumps.
