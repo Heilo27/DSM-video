@@ -2,7 +2,7 @@ import Foundation
 
 enum NotConvertedText {
   static let title = "Files Not Converted"
-  static let intro = "These files still play. The server converts them while you watch, so they can take longer to start."
+  static let intro = "The server converts these files while you watch, so they can take longer to start."
   static let loadFailed = "Couldn't load the list"
   static let retry = "Try Again"
 }
@@ -35,9 +35,9 @@ enum NotConvertedReason: String, CaseIterable, Identifiable {
   var explanation: String {
     switch self {
     case .pictureSubtitles: "The subtitles are pictures. A converted file would lose them, so the server keeps the original."
-    case .duplicate: "The folder already has a converted copy of the same video. You can delete one of the two files."
+    case .duplicate: "The folder already has a converted copy of the same video. Keep the MP4. You can delete the other file."
     case .checkFailed: "The server could not make a complete copy, so it kept the original."
-    case .unreadable: "The server could not read the video. The file may be damaged."
+    case .unreadable: "The server could not read the video, so it does not play. The file may be damaged."
     case .noFreeName: "The folder already has too many versions of this video with the same name."
     case .other: "The server kept the original file."
     }

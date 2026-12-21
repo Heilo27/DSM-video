@@ -1552,6 +1552,7 @@ struct SettingsView: View {
 
   @State private var showSignOutConfirm = false
   @State private var showChangeServerConfirm = false
+  @State private var notConvertedCount = 0
 
   var body: some View {
     @Bindable var appState = appState
@@ -1652,7 +1653,7 @@ struct SettingsView: View {
         .accessibilityLabel(SettingsText.diagnosticLog)
         .accessibilityHint("Recent activity, for troubleshooting sign-in and loading problems")
         #if !os(tvOS)
-        NotConvertedFilesRow()
+        NotConvertedFilesRow(count: notConvertedCount)
         #endif
         Button {
           showChangeServerConfirm = true
@@ -1796,6 +1797,9 @@ struct SettingsView: View {
       }
     }
     .navigationTitle(SettingsText.screenTitle)
+    #if !os(tvOS)
+    .task(id: appState.baseURL) { notConvertedCount = await NotConvertedFilesRow.load(from: appState) }
+    #endif
     .confirmationDialog(SettingsText.signOutConfirmTitle,
                         isPresented: $showSignOutConfirm, titleVisibility: .visible) {
       Button(SettingsText.signOut, role: .destructive) { Task { await appState.signOut() } }

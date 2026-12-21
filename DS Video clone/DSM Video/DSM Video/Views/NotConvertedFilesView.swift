@@ -2,33 +2,26 @@
 import SwiftUI
 
 struct NotConvertedFilesRow: View {
-  @Environment(AppState.self) private var appState
-  @State private var count = 0
+  let count: Int
 
   var body: some View {
-    Group {
-      if count > 0 {
-        NavigationLink {
-          NotConvertedFilesView()
+    if count > 0 {
+      NavigationLink {
+        NotConvertedFilesView()
+      } label: {
+        LabeledContent {
+          Text(count, format: .number)
         } label: {
-          LabeledContent {
-            Text(count, format: .number)
-          } label: {
-            Label(NotConvertedText.title, systemImage: "film.stack")
-          }
+          Label(NotConvertedText.title, systemImage: "film.stack")
         }
-        .accessibilityIdentifier("settings.notConverted")
       }
+      .accessibilityIdentifier("settings.notConverted")
     }
-    .task(id: appState.baseURL) { await load() }
   }
 
-  private func load() async {
-    guard !appState.isDemoMode, !appState.baseURL.isEmpty else {
-      count = 0
-      return
-    }
-    count = (try? await appState.api.normalizeStatus())?.retired?.count ?? 0
+  static func load(from appState: AppState) async -> Int {
+    guard !appState.isDemoMode, !appState.baseURL.isEmpty else { return 0 }
+    return (try? await appState.api.normalizeStatus())?.retired?.count ?? 0
   }
 }
 
