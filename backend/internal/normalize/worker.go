@@ -218,6 +218,9 @@ func (w *NormalizeWorker) process(ctx context.Context, item queueItem) {
 		w.markPermaFailed(item.itemID, Skip{SkipUnreadable, "ffprobe could not read the file"})
 		return
 	}
+	if err := prober.CheckFrameOrder(ctx, item.path, probe); err != nil {
+		log.Printf("[normalize] %s: %v", item.path, err)
+	}
 	action := Decide(probe, filepath.Ext(item.path))
 	if action == ActionSkip {
 		if hasImageSubtitles(probe) {

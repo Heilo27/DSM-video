@@ -8145,6 +8145,12 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 			probe, probeErr := s.prober.Probe(probeCtx, path)
 			cancel()
 			if probeErr == nil {
+				if err := s.prober.CheckFrameOrder(ctx, path, probe); err != nil {
+					log.Printf("scan: %s: %v", path, err)
+				}
+				if probe.FramesOutOfOrder {
+					log.Printf("scan: %s shows its frames in the wrong order, queued for repair", path)
+				}
 				scanProbe = probe
 			}
 			// Stamp on any completed probe ATTEMPT, not on a successful field read. A

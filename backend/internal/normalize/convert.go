@@ -106,7 +106,10 @@ func Convert(ctx context.Context, ffmpegPath, ffprobePath, src string, action Ac
 		}
 		srcTag = copiedStreamTag(pr.VideoCodec, pr.VideoCodecTag)
 		textSubs = textSubtitleIndices(pr)
-		trackArgs = append(surroundArgs(pr), titleMetadataArgs(pr)...)
+		if action != ActionRepair {
+			trackArgs = surroundArgs(pr)
+		}
+		trackArgs = append(trackArgs, titleMetadataArgs(pr)...)
 	}
 
 	args := buildFFmpegArgs(src, tmp, action, maxHeight, srcTag, textSubs, trackArgs...)
@@ -201,6 +204,9 @@ func copiedStreamTag(codec, tag string) string {
 // titleArgs (titleMetadataArgs) are per-stream metadata options added before the output
 // path; nil for none.
 func buildFFmpegArgs(src, tmp string, action Action, maxHeight int, srcVideoTag string, textSubs []int, titleArgs ...string) []string {
+	if action == ActionRepair {
+		return repairArgs(src, tmp, srcVideoTag, textSubs, titleArgs)
+	}
 	if action == ActionRemux {
 		// Copy video, transcode audio to AAC, repackage to MP4. +igndts on top of
 		// +genpts repairs the broken DTS some MKVs carry. -map 0:a? keeps EVERY audio
@@ -350,6 +356,12 @@ func verifyOutput(ctx context.Context, ffprobePath, src, out string) error {
 	case "h264", "hevc":
 	default:
 		return fmt.Errorf("output video codec %q is not H.264/HEVC", outProbe.VideoCodec)
+	}
+	if err := prober.CheckFrameOrder(ctx, out, outProbe); err != nil {
+		return err
+	}
+	if outProbe.FramesOutOfOrder {
+		return fmt.Errorf("output shows its frames in the wrong order")
 	}
 	if outProbe.AVDurationSecs <= 0 {
 		return fmt.Errorf("output duration is zero")

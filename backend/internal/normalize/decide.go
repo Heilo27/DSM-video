@@ -39,6 +39,8 @@ const (
 	// video must be fully re-encoded to H.264. Expensive on a CPU-only NAS; this is
 	// exactly the work we want to do in the background, once, instead of on every play.
 	ActionEncode
+
+	ActionRepair
 )
 
 // String returns a stable lowercase label matching the convert-library.sh verbs,
@@ -51,6 +53,8 @@ func (a Action) String() string {
 		return "remux"
 	case ActionEncode:
 		return "encode"
+	case ActionRepair:
+		return "repair"
 	default:
 		return "unknown"
 	}
@@ -84,6 +88,10 @@ func Decide(probe *transcode.ProbeResult, ext string) Action {
 	// The file stays as it is and keeps playing through the on-demand path.
 	if hasImageSubtitles(probe) {
 		return ActionSkip
+	}
+
+	if probe.FramesOutOfOrder {
+		return ActionRepair
 	}
 
 	container := probe.Container

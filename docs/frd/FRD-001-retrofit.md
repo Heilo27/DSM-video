@@ -535,6 +535,13 @@ than restarting.
 Library normalization never costs a title an audio track: a converted file keeps every audio track
 of the original, each with its language and title, and a conversion that would drop one is
 rejected and the original kept.
+Frames play in the correct order [Ryan, 2026-12-21]. Some MP4 files store wrong display times for their frames,
+so an Apple device shows the picture with jumps forward and back ("North by Northwest"). The library scan reads
+the first 72 frames of each new or changed MP4 or MOV file that has reordered frames. If the display times go
+back more than 2 times, the server queues the file for repair. The repair calculates the times again and copies
+the picture and the sound without a new encode. The original goes to the backup folder, as for a conversion. The
+server also does this check on each file that it makes, and rejects a file with the fault.
+
 Surround sound survives a conversion [Ryan, 2026-12-21]. When the server converts an audio track with more
 than 2 channels, the result has 5.1 channels (AAC, 384 kbit/s). This applies to library normalization and to
 conversion during playback. A track with 1 or 2 channels becomes stereo. A converted file whose surround track

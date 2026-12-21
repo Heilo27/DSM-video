@@ -48,6 +48,8 @@ type ProbeResult struct {
 	// AudioLang above describe AudioStreams[0] and stay for the callers that only care
 	// about the primary track (the playback decision, forced-subtitle language match).
 	AudioStreams []AudioStream
+	ReorderDepth     int
+	FramesOutOfOrder bool
 }
 
 // AudioStream describes one audio stream in the source (FR-061, FR-063): what the
@@ -92,6 +94,7 @@ type ffprobeOutput struct {
 		Duration   string            `json:"duration,omitempty"`
 		Width      int               `json:"width,omitempty"`
 		Height     int               `json:"height,omitempty"`
+		HasBFrames int               `json:"has_b_frames,omitempty"`
 		Channels   int               `json:"channels,omitempty"`
 		SampleRate string            `json:"sample_rate,omitempty"`
 		Tags       map[string]string `json:"tags,omitempty"`
@@ -224,6 +227,7 @@ func (p *Prober) Probe(ctx context.Context, path string) (*ProbeResult, error) {
 				result.VideoCodecTag = strings.ToLower(stream.CodecTag)
 				result.Width = stream.Width
 				result.Height = stream.Height
+				result.ReorderDepth = stream.HasBFrames
 			}
 		case "audio":
 			if result.AudioCodec == "" { // Take first audio stream
