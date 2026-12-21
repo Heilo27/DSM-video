@@ -59,8 +59,10 @@ RUN wget -q "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.10
 WORKDIR /src
 
 # Pin a stable ffmpeg release for reproducible packaging.
-ARG FFMPEG_VERSION=6.1.1
+ARG FFMPEG_VERSION=9.0.3
+ARG FFMPEG_SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
 RUN wget -q "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" && \
+    echo "${FFMPEG_SHA256}  ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - && \
     tar xf "ffmpeg-${FFMPEG_VERSION}.tar.xz"
 
 WORKDIR /src/ffmpeg-${FFMPEG_VERSION}
@@ -115,6 +117,9 @@ RUN mkdir -p /artifacts && \
     echo "=== encoder check ===" && \
     { awk '$2=="libx264"{f=1} END{exit !f}' /tmp/encoders.txt || \
       { echo "ERROR: libx264 encoder missing"; exit 1; }; } && \
+    echo "=== frame order repair check ===" && \
+    { /artifacts/ffmpeg -hide_banner -h bsf=dts2pts | grep -q hevc || \
+      { echo "ERROR: dts2pts does not support hevc"; exit 1; }; } && \
     echo "All checks passed."
 
 FROM scratch AS export

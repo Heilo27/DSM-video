@@ -1,0 +1,23 @@
+name: Build FFmpeg
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - spk/Dockerfile.ffmpeg
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --platform linux/amd64 -f spk/Dockerfile.ffmpeg --target export --output type=local,dest=ffmpeg-out spk
+      - name: Checksums
+        run: cd ffmpeg-out/out && sha256sum ffmpeg ffprobe | tee SHA256SUMS && ./ffmpeg -version | head -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-linux-amd64
+          path: ffmpeg-out/out
+          retention-days: 7
