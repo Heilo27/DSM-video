@@ -1092,6 +1092,9 @@ func (g *HLSGenerator) buildSingleVariantArgs(session *HLSSession) []string {
 			// Normalize start timestamps so the first segment doesn't carry negative ts.
 			"-avoid_negative_ts", "make_zero",
 		)
+		if len(session.AudioTracks) > 0 {
+			args = append(args, SurroundArgs(0, session.AudioTracks[0].Channels)...)
+		}
 	}
 
 	segDur := g.config.SegmentSeconds

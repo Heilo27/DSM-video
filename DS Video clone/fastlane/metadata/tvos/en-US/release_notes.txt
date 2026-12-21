@@ -3,4 +3,4 @@ FIXED
 • A saved position in such a video opens at that point.
 • The app icon is round in the menu, and the banner shows the name DSM Video.
 
-Update DSVideoServer on your NAS to 0.3.9-0013 to get all of these changes.
+Update DSVideoServer on your NAS to 0.3.9-0014 to get all of these changes and to keep 5.1 surround sound in converted videos.

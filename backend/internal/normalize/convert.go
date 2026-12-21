@@ -45,7 +45,7 @@ func (e *VerifyError) Error() string { return e.Reason }
 //
 // The two ffmpeg recipes are ported verbatim from convert-library.sh:
 //
-//	Remux : -c:v copy (lossless video) + -c:a aac -b:a 192k -ac 2, repackaged to MP4.
+//	Remux : -c:v copy (lossless video) + -c:a aac, repackaged to MP4.
 //	Encode: + -c:v libx264 -preset veryfast -crf 21 with a scale cap at maxHeight.
 //
 // Both use +genpts(+igndts on remux) timestamp repair and +faststart so the moov
@@ -93,7 +93,7 @@ func Convert(ctx context.Context, ffmpegPath, ffprobePath, src string, action Ac
 	// would silently lose every subtitle track. Fail the conversion, keep the original.
 	srcTag := ""
 	var textSubs []int
-	var titleArgs []string
+	var trackArgs []string
 	if ffprobePath != "" {
 		pr, perr := transcode.NewProber(ffprobePath).Probe(ctx, src)
 		if perr != nil || pr == nil {
@@ -106,10 +106,10 @@ func Convert(ctx context.Context, ffmpegPath, ffprobePath, src string, action Ac
 		}
 		srcTag = copiedStreamTag(pr.VideoCodec, pr.VideoCodecTag)
 		textSubs = textSubtitleIndices(pr)
-		titleArgs = titleMetadataArgs(pr)
+		trackArgs = append(surroundArgs(pr), titleMetadataArgs(pr)...)
 	}
 
-	args := buildFFmpegArgs(src, tmp, action, maxHeight, srcTag, textSubs, titleArgs...)
+	args := buildFFmpegArgs(src, tmp, action, maxHeight, srcTag, textSubs, trackArgs...)
 
 	// nice -n 19 <ffmpeg> <args...> — background priority, identical wrapping to
 	// transcode/hls.go so the two ffmpeg paths schedule consistently.
@@ -369,6 +369,11 @@ func verifyOutput(ctx context.Context, ffprobePath, src, out string) error {
 	if srcErr == nil && len(outProbe.AudioStreams) != len(srcProbe.AudioStreams) {
 		return fmt.Errorf("output has %d audio track(s), source has %d",
 			len(outProbe.AudioStreams), len(srcProbe.AudioStreams))
+	}
+	if srcErr == nil {
+		if err := lostSurround(srcProbe.AudioStreams, outProbe.AudioStreams); err != nil {
+			return err
+		}
 	}
 	if srcErr == nil && srcProbe.AVDurationSecs > 0 {
 		// Compare programme length to programme length: the longest video/audio stream on

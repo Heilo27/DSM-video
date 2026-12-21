@@ -535,6 +535,11 @@ than restarting.
 Library normalization never costs a title an audio track: a converted file keeps every audio track
 of the original, each with its language and title, and a conversion that would drop one is
 rejected and the original kept.
+Surround sound survives a conversion [Ryan, 2026-12-21]. When the server converts an audio track with more
+than 2 channels, the result has 5.1 channels (AAC, 384 kbit/s). This applies to library normalization and to
+conversion during playback. A track with 1 or 2 channels becomes stereo. A converted file whose surround track
+became stereo fails the check, and the server keeps the original.
+
 Library normalization never costs a title a text subtitle track either [TASK-1070]: a converted file
 keeps every text subtitle track of the original (SRT, ASS/SSA, WebVTT, mov_text), as mov_text with its
 language and title, and a conversion that would drop one is rejected and the original kept. MP4 cannot

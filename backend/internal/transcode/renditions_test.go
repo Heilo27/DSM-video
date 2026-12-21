@@ -64,7 +64,7 @@ func TestMultiAudioArgsMapEveryTrackAndTheVideoOnce(t *testing.T) {
 			t.Errorf("mode %v: the AAC track should be copied: %q", mode, args)
 		}
 		if countPair(args, "-c:a:1", "aac") != 1 || countPair(args, "-ac:a:1", "2") != 1 || countPair(args, "-b:a:1", "192k") != 1 {
-			t.Errorf("mode %v: the AC-3 track should be encoded to stereo AAC: %q", mode, args)
+			t.Errorf("mode %v: the AC-3 track should be encoded to AAC: %q", mode, args)
 		}
 		if _, ok := argValue(args, "-c:a"); ok {
 			t.Errorf("mode %v: a blanket -c:a would re-encode the copyable track: %q", mode, args)
@@ -131,7 +131,7 @@ func TestRenditionMasterListsEveryTrack(t *testing.T) {
 		t.Errorf("names should be the title, else the language:\n%s", m)
 	}
 	// Copied AAC keeps its channel count; the encoded AC-3 track is stereo.
-	if !strings.Contains(media[0], `CHANNELS="2"`) || !strings.Contains(media[1], `CHANNELS="2"`) {
+	if !strings.Contains(media[0], `CHANNELS="2"`) || !strings.Contains(media[1], `CHANNELS="6"`) {
 		t.Errorf("CHANNELS should describe what the rendition carries:\n%s", m)
 	}
 	n := len(lines)

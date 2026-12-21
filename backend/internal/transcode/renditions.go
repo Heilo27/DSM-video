@@ -57,7 +57,7 @@ func hlsCopyableAudio(codec string) bool { return codec == "aac" }
 // audioRenditionArgs returns the -map and per-stream codec arguments for a multi-track
 // source: the first video stream once, then every audio track by absolute stream index.
 // Each AAC track is copied (no CPU, no generation loss); any other codec is encoded to
-// AAC stereo at bitrate, the same settings as the single-track path.
+// AAC, the same settings as the single-track path.
 func audioRenditionArgs(tracks []AudioStream, bitrate string) []string {
 	args := []string{"-map", "0:v:0"}
 	for _, t := range tracks {
@@ -73,6 +73,7 @@ func audioRenditionArgs(tracks []AudioStream, bitrate string) []string {
 			fmt.Sprintf("-b:a:%d", i), bitrate,
 			fmt.Sprintf("-ac:a:%d", i), "2",
 		)
+		args = append(args, SurroundArgs(i, t.Channels)...)
 	}
 	return args
 }
@@ -105,8 +106,7 @@ func renditionPlaylists(n int) []string {
 //   - LANGUAGE is the source tag and is omitted when the track is untagged.
 //   - Exactly one track is DEFAULT=YES: the first the source marks default, else the
 //     first track. Every track is AUTOSELECT=YES so AVPlayer may pick by language.
-//   - CHANNELS is what the rendition actually carries: 2 for a track encoded to stereo
-//     AAC, the source count for a copied AAC track.
+//   - CHANNELS is what the rendition actually carries.
 //
 // bandwidth is informational: AVPlayer uses BANDWIDTH to choose among variants, and
 // there is exactly one.
@@ -133,7 +133,7 @@ func buildRenditionMaster(tracks []AudioStream, bandwidth int64) string {
 			attrs = append(attrs, "DEFAULT=NO")
 		}
 		attrs = append(attrs, "AUTOSELECT=YES")
-		channels := 2
+		channels := EncodedChannels(t.Channels)
 		if hlsCopyableAudio(t.Codec) && t.Channels > 0 {
 			channels = t.Channels
 		}
