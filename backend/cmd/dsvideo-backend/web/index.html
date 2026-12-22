@@ -3008,6 +3008,20 @@
       playEpisode(nextEp.id, title);
     }
 
+    function browserPlaysHEVC(video) {
+      return video.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') !== '';
+    }
+
+    async function savedPosition(itemId) {
+      try {
+        const data = await api(`/api/v1/progress?ids=${encodeURIComponent(itemId)}`);
+        const p = data && data.progress && data.progress[itemId];
+        return (p && p.positionSeconds) || 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
     // Video Player
     async function playVideo(itemId, title, quality) {
       const modal = document.getElementById('player-modal');
@@ -3034,8 +3048,11 @@
       const pendingAudio = state.playback ? state.playback.pendingAudio : null;
 
       try {
+        const savedAt = pendingResume || await savedPosition(itemId);
         let pbUrl = `/api/v1/items/${itemId}/playback?client=web`;
         if (quality && quality !== 'auto') pbUrl += `&quality=${quality}`;
+        if (browserPlaysHEVC(video)) pbUrl += '&hevc=1';
+        if (savedAt > 0) pbUrl += `&start=${Math.floor(savedAt)}`;
         const data = await api(pbUrl);
         let rawUrl = data.hlsMasterUrl || data.streamUrl;
         if (!rawUrl) throw new Error('No playback URL available');
@@ -3043,6 +3060,9 @@
         const url = playbackSourceURL(rawUrl);
 
         const resumeAt = pendingResume || data.resumePositionSeconds || 0;
+        const offset = (data.kind === 'hls' && data.startSeconds) || 0;
+        const totalSeconds = () => data.durationSeconds || (offset + (video.duration || 0));
+        const sourceTime = () => offset + video.currentTime;
 
         // Stash context and build the subtitle / quality menus.
         // Subtitle model (see subtitle-api-contract.md):
@@ -3060,6 +3080,7 @@
         state.playback = {
           itemId,
           title,
+          offset,
           quality: quality || 'auto',
           subtitles: subs,
           forcedTrack: subs.findIndex(s => s && s.autoEnable && s.type === 'forced' && s.url),
@@ -3077,7 +3098,7 @@
         if (url.includes('.m3u8')) {
           if (Hls.isSupported()) {
             state.hls = new Hls({
-              startPosition: resumeAt,
+              startPosition: Math.max(0, resumeAt - offset),
               maxBufferLength: 60,          // Buffer up to 60s ahead (default: 30)
               maxMaxBufferLength: 120,      // Allow up to 120s when bandwidth allows
               backBufferLength: 30,         // Keep 30s behind current position
@@ -3110,7 +3131,7 @@
           } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
             video.src = url;
             video.addEventListener('loadedmetadata', () => applyAudioTrack(), { once: true });
-            if (resumeAt) video.currentTime = resumeAt;
+            if (resumeAt > offset) video.currentTime = resumeAt - offset;
             video.play();
           }
         } else {
@@ -3129,8 +3150,8 @@
               await api(`/api/v1/items/${itemId}/progress`, {
                 method: 'POST',
                 body: JSON.stringify({
-                  positionSeconds: Math.floor(video.currentTime),
-                  durationSeconds: Math.floor(video.duration || 0),
+                  positionSeconds: Math.floor(sourceTime()),
+                  durationSeconds: Math.floor(totalSeconds()),
                   state: 'playing'
                 })
               });
@@ -3145,8 +3166,8 @@
             await api(`/api/v1/items/${itemId}/progress`, {
               method: 'POST',
               body: JSON.stringify({
-                positionSeconds: Math.floor(video.duration || 0),
-                durationSeconds: Math.floor(video.duration || 0),
+                positionSeconds: Math.floor(totalSeconds()),
+                durationSeconds: Math.floor(totalSeconds()),
                 state: 'finished'
               })
             });
@@ -3462,8 +3483,7 @@
       if (!state.playback) return;
       if (state.playback.quality === quality) return;
       const video = document.getElementById('video-player');
-      // Resume from the live position after re-requesting at the new quality.
-      const resumeAt = Math.floor(video.currentTime || 0);
+      const resumeAt = Math.floor((state.playback.offset || 0) + (video.currentTime || 0));
       const { itemId, title } = state.playback;
       state.playback.pendingResume = resumeAt;
       state.playback.pendingAudio = state.playback.selectedAudio;

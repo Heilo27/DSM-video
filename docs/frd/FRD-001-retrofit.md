@@ -526,6 +526,13 @@ The web player's Quality menu (Auto, 1080p, 720p, 480p) must actually change wha
 sends the same quality values the apps send and the server accepts, the whole `p`-suffixed
 set, so choosing 720p caps the picture at 720 lines instead of silently staying on Auto. The menu
 and the server share one list of values, and a test fails if they drift apart. [TASK-1031]
+The web player plays HEVC when the browser can [Ryan, 2026-12-22]. The web player asks the browser whether it
+can decode HEVC. If it can, and the file is an MP4 or MOV with the `hvc1` tag and AAC or MP3 sound, the server sends
+the file as it is: the whole film is on the timeline and every point can be reached at once. A browser that cannot
+decode HEVC, or a file with the `hev1` tag, gets a conversion to H.264; the server never sends HEVC to such a
+browser, in a remux or otherwise. A conversion starts at the viewer's saved position, and the web player adds that
+start point to each position that it shows or saves. The web player always saves the film's real length, never
+the length of the part that a conversion has made so far.
 *Derivation:* design-spec B5 §2/§6 (captions button + picker); competitive research P03; forced/full
 split corroborated in scope by TASK-827/828 titles.
 **FR-062 [INFERRED]** — A title with no subtitle tracks says so (or disables the control) rather than

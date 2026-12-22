@@ -4013,25 +4013,29 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 	qualityParam := r.URL.Query().Get("quality")
 	maxHeight := maxHeightForQuality(qualityParam)
 
-	// Web browser clients have stricter codec requirements than native Apple apps.
-	// Browsers only support MP4 + H.264 + AAC/MP3 for direct play.
-	// HEVC, MKV, AC3, DTS etc. all need transcoding for web playback.
 	isWebClient := r.URL.Query().Get("client") == "web"
+	webHEVCDirect := false
+	vc := videoCodec.String
+	ac := audioCodec.String
+	ct := container.String
+	tag := videoCodecTag.String
+	if probeResult != nil {
+		vc = probeResult.VideoCodec
+		ac = probeResult.AudioCodec
+		ct = probeResult.Container
+		tag = probeResult.VideoCodecTag
+	}
+	if isWebClient && playbackMode == transcode.RemuxOnly && vc == "hevc" {
+		playbackMode = transcode.FullTranscode
+		log.Printf("[Playback] Web client override: %s (video=hevc tag=%s container=%s)", playbackMode, tag, ct)
+	}
 	if isWebClient && playbackMode == transcode.DirectPlay {
-		vc := videoCodec.String
-		ac := audioCodec.String
-		ct := container.String
-		if probeResult != nil {
-			vc = probeResult.VideoCodec
-			ac = probeResult.AudioCodec
-			ct = probeResult.Container
-		}
-		// Web browsers only reliably play H.264 video (not HEVC/VP9/AV1)
-		webVideoOK := vc == "h264"
 		webAudioOK := ac == "aac" || ac == "mp3"
 		webContainerOK := ct == "mp4" || ct == "mov" || ct == "m4v"
+		webHEVCDirect = webBrowserPlaysHEVCFile(r.URL.Query().Get("hevc") == "1", vc, tag) && webAudioOK && webContainerOK
+		webVideoOK := vc == "h264" || webHEVCDirect
 		if !webVideoOK || !webAudioOK || !webContainerOK {
-			if webVideoOK {
+			if vc == "h264" {
 				playbackMode = transcode.RemuxOnly
 			} else {
 				playbackMode = transcode.FullTranscode
@@ -4077,6 +4081,9 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 			webSingleFileDropsAudio = true
 			log.Printf("[Playback] web client: %s has %d audio tracks, HLS renditions instead of single-file %s", itemID, len(pr.AudioStreams), playbackMode)
 			playbackMode = transcode.RemuxOnly
+			if webHEVCDirect {
+				playbackMode = transcode.FullTranscode
+			}
 		}
 	}
 
