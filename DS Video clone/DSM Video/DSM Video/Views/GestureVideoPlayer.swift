@@ -953,11 +953,8 @@ struct GestureVideoPlayer: View {
                 .accessibilityLabel("Forward \(Int(skipForwardSeconds)) seconds")
                 .accessibilityAddTraits(.isButton)
 
-                // Skip to end
                 Button {
-                    let t = max(0, duration - 3)
-                    seek(to: t, tight: true)
-                    currentTime = t
+                    skipToNextChapter()
                     if isPlaying { scheduleHideControls() }
                 } label: {
                     Image(systemName: "forward.end.fill")
@@ -966,7 +963,7 @@ struct GestureVideoPlayer: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .dsPlainButton()
-                .accessibilityLabel("Skip to end")
+                .accessibilityLabel(skipNextLabel)
                 .accessibilityAddTraits(.isButton)
             }
             Spacer()
@@ -1282,9 +1279,7 @@ struct GestureVideoPlayer: View {
         case .forward15:
             tvSkip(by: skipForwardSeconds)
         case .skipEnd:
-            let target = max(0, duration - 3)
-            seek(to: target, tight: true)
-            currentTime = target
+            skipToNextChapter()
         case .captions:
             hideControlsTask?.cancel()
             showCaptionsPicker = true
@@ -1582,7 +1577,7 @@ struct GestureVideoPlayer: View {
             Button { activateTV(.skipEnd) } label: { tvIcon("forward.end.fill") }
                 .dsTVControl(minWidth: Self.tvTransportWidth)
                 .focused($focusedControl, equals: .skipEnd)
-                .accessibilityLabel("Skip to end")
+                .accessibilityLabel(skipNextLabel)
 
             Spacer(minLength: 24)
 
@@ -2265,6 +2260,19 @@ struct GestureVideoPlayer: View {
         return StreamReach.needsNewStream(
             target: time, streamStart: streamStart, seekableEnd: end,
             isComplete: item?.duration.isNumeric ?? false, isConverted: isConvertedStream)
+    }
+
+    private var skipNextLabel: String {
+        ChapterSkip.hasNextChapter(starts: chapters.map(\.startSecs), currentTime: currentTime, duration: duration)
+            ? "Next chapter" : "Skip to end"
+    }
+
+    private func skipToNextChapter() {
+        guard Self.transportCommandsEnabled(playerError: playerError), duration > 0 else { return }
+        let target = ChapterSkip.target(
+            starts: chapters.map(\.startSecs), currentTime: currentTime, duration: duration)
+        seek(to: target, tight: true)
+        currentTime = target
     }
 
     private func skipForward() {

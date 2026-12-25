@@ -604,6 +604,12 @@ the next play; the play request itself is never held beyond its existing budget.
 **FR-064 [AMENDED 2026-12-19, FR-312]** — Every player control — skip to start, back 15, play/pause, forward 15,
 skip to end, subtitles and audio, speed, episodes — is reachable and activatable with the tvOS remote; on
 tvOS the close chevron is gone and Menu does its job.
+**FR-321 [STATED, Ryan, 2026-12-25]** — *Skip next moves by chapter.* On iPhone, iPad and Apple TV, when the title
+has chapters, the skip-next button (`forward.end.fill`) moves to the start of the next chapter, and each more
+press moves one chapter further. In the last chapter, or when the title has no chapters, it goes to 3 seconds
+before the end. Its VoiceOver name is "Next chapter" or "Skip to end", whichever it will do. The skip-back
+button still goes to the start of the title. *Derivation:* Ryan, 2026-12-25: "it should advance to the next
+chapter marker". Amends the "Skip to End" button of FR-064 and FR-312.
 **FR-065 [INFERRED]** — Back 15 / Forward 15 move the position by approximately 15 seconds and clamp
 safely at both ends of the runtime.
 **FR-066 [AMENDED 2026-12-19, FR-312, FR-313]** — On tvOS, Menu closes one layer at a time: the Subtitles and

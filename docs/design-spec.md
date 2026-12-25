@@ -328,7 +328,7 @@ struct PosterCard: View {
    - Rewind 15s (`gobackward.15`) — use SF Symbol, shows "15" inside
    - Play/Pause — 56pt circle, `#FFFFFF15` background, `play.fill`/`pause.fill` 28pt icon
    - Forward 15s (`goforward.15`)
-   - Skip to end (`forward.end.fill`)
+   - Next chapter, or skip to end when there is none (`forward.end.fill`)
 
 5. **AirPlay implementation:**
 ```swift
