@@ -209,6 +209,27 @@
     }
     .login-info.visible { display: block; }
 
+    .profile-screen { display: none; }
+    .profile-screen.visible {
+      display: flex;
+      position: fixed;
+      inset: 0;
+      z-index: 600;
+      overflow-y: auto;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg-primary);
+    }
+    .sidebar-item.profile-nav { display: none; }
+    .profile-list { display: flex; flex-direction: column; gap: 12px; }
+    .profile-choice { width: 100%; justify-content: space-between; }
+    .profile-choice small { color: var(--text-secondary); font-weight: 400; }
+    .profile-pin-form { display: none; }
+    .profile-pin-form.visible { display: block; }
+    .profile-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+    .profile-actions .btn { width: 100%; }
+
     /* App Layout */
     .app-container { display: none; }
     .app-container.visible { display: flex; min-height: 100vh; }
@@ -1186,18 +1207,24 @@
       .sidebar-section {
         display: flex;
         flex: 1;
-        padding: 8px;
+        min-width: 0;
+        padding: 8px 4px;
         gap: 0;
         justify-content: space-around;
       }
 
       .sidebar-item {
+        flex: 1;
+        min-width: 0;
         flex-direction: column;
         gap: 4px;
-        padding: 8px;
-        font-size: 11px;
+        padding: 8px 2px;
+        font-size: 10px;
+        white-space: nowrap;
         margin: 0;
       }
+
+      .sidebar-item.profile-nav.available { display: flex; }
 
       .main-area {
         margin-left: 0;
@@ -1239,6 +1266,28 @@
         </div>
         <button type="submit" class="btn btn-primary" id="login-btn">Sign In</button>
       </form>
+    </div>
+  </div>
+
+  <div id="profile-screen" class="profile-screen" role="dialog" aria-modal="true" aria-labelledby="profile-heading">
+    <div class="login-card">
+      <div class="login-logo">
+        <h1 id="profile-heading">Who's watching?</h1>
+      </div>
+      <div id="profile-error" class="login-error" role="alert"></div>
+      <div id="profile-list" class="profile-list"></div>
+      <form id="profile-pin-form" class="profile-pin-form">
+        <div class="form-group">
+          <label for="profile-pin" id="profile-pin-label">PIN</label>
+          <input type="password" id="profile-pin" inputmode="numeric" autocomplete="off" maxlength="4" required>
+        </div>
+        <button type="submit" class="btn btn-primary" id="profile-pin-btn">Continue</button>
+      </form>
+      <div class="profile-actions">
+        <button type="button" class="btn btn-secondary" id="profile-retry" onclick="openProfilePicker()" style="display:none">Try Again</button>
+        <button type="button" class="btn btn-secondary" id="profile-back" onclick="profilePickerBack()" style="display:none">Back</button>
+        <button type="button" class="btn btn-secondary" id="profile-signout" onclick="logout()">Sign Out</button>
+      </div>
     </div>
   </div>
 
@@ -1304,6 +1353,12 @@
           </svg>
           TV Shows
         </button>
+        <button class="sidebar-item profile-nav" id="nav-profile" onclick="openProfilePicker()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
+          </svg>
+          Profile
+        </button>
       </div>
 
       <div class="sidebar-bottom">
@@ -1329,6 +1384,13 @@
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82"/>
               </svg>
               Settings
+            </button>
+            <button class="user-dropdown-item" id="switch-profile" style="display:none" onclick="openProfilePicker(); event.stopPropagation();">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/>
+                <path d="M16 4a4 4 0 0 1 0 8M18 14a7 7 0 0 1 4 7"/>
+              </svg>
+              Switch Profile
             </button>
             <button class="user-dropdown-item danger" onclick="logout(); event.stopPropagation();">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1520,6 +1582,10 @@
       token: localStorage.getItem('ds_video_token'),
       baseURL: localStorage.getItem('ds_video_server') || '',
       username: localStorage.getItem('ds_video_username') || '',
+      profileId: localStorage.getItem('ds_video_profile') || '',
+      profiles: [],
+      unrestrictedLevel: 0,
+      pinProfile: null,
       currentView: null,
       currentFilter: 'all',
       currentFolder: null,
@@ -1634,10 +1700,8 @@
     // Initialize
     document.addEventListener('DOMContentLoaded', () => {
       detectEmbeddedMode();
-      if (state.token && state.baseURL) {
-        showApp();
-        navigateTo('home');
-      }
+      if (state.token && state.baseURL) enterApp();
+      document.getElementById('profile-pin-form').addEventListener('submit', submitProfilePin);
       document.getElementById('login-form').addEventListener('submit', handleLogin);
       if (!state.isEmbedded) {
         document.getElementById('server').value = state.baseURL;
@@ -1725,8 +1789,8 @@
         document.getElementById('otp-group').classList.add('hidden');
         document.getElementById('otp').value = '';
 
-        showApp();
-        navigateTo('home');
+        setProfile('');
+        await enterApp();
       } catch (error) {
         errorDiv.textContent = error.message;
         errorDiv.classList.add('visible');
@@ -1736,8 +1800,174 @@
       }
     }
 
+    function setProfile(id) {
+      state.profileId = id;
+      if (id) localStorage.setItem('ds_video_profile', id);
+      else localStorage.removeItem('ds_video_profile');
+    }
+
+    function authHeaders() {
+      const headers = { 'Authorization': `Bearer ${state.token || ''}` };
+      if (state.profileId) headers['X-DSVideo-Profile'] = state.profileId;
+      return headers;
+    }
+
+    async function enterApp() {
+      try {
+        const data = await api('/api/v1/profiles');
+        state.profiles = data.profiles || [];
+        state.unrestrictedLevel = data.unrestrictedLevel;
+      } catch (error) {
+        console.error('Profile list failed:', error);
+        if (!state.token) return;
+        showProfilePicker(PROFILE_PROBLEMS.list_failed());
+        return;
+      }
+      if (state.profiles.length > 1 && !state.profiles.some(p => p.id === state.profileId)) {
+        setProfile('');
+        showProfilePicker();
+        return;
+      }
+      if (state.profiles.length <= 1) setProfile('');
+      showApp();
+      navigateTo('home');
+    }
+
+    const PROFILE_PROBLEMS = {
+      list_failed: () => "Couldn't load your profiles. Check that your NAS is on and reachable, then try again.",
+      pin_incorrect: (d) => d.attemptsRemaining > 0
+        ? `That PIN is not correct. ${d.attemptsRemaining} ${d.attemptsRemaining === 1 ? 'try' : 'tries'} left.`
+        : 'That PIN is not correct. This profile is now locked for a short time.',
+      pin_locked: (d) => `Too many incorrect PINs. Try again in ${waitText(d.retryAfterSeconds)}.`,
+      invalid_pin_format: () => 'A PIN is 4 digits.',
+      unknown_profile: () => 'This profile no longer exists. Go back and choose another one.',
+      unreachable: () => 'Your NAS needs to be reachable to check this PIN.',
+      unexpected: (d) => `The PIN could not be checked (${d.error || 'no reason given'}). Try again.`
+    };
+
+    function profileProblem(code, detail = {}) {
+      const say = Object.hasOwn(PROFILE_PROBLEMS, code) ? PROFILE_PROBLEMS[code] : PROFILE_PROBLEMS.unexpected;
+      return say(detail);
+    }
+
+    function waitText(seconds) {
+      const s = Math.max(1, Math.ceil(seconds || 1));
+      if (s < 60) return `${s} ${s === 1 ? 'second' : 'seconds'}`;
+      const m = Math.ceil(s / 60);
+      return `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+    }
+
+    function setProfileError(message) {
+      const el = document.getElementById('profile-error');
+      el.textContent = message || '';
+      el.classList.toggle('visible', Boolean(message));
+    }
+
+    async function openProfilePicker() {
+      document.getElementById('user-dropdown').classList.remove('visible');
+      try {
+        const data = await api('/api/v1/profiles');
+        state.profiles = data.profiles || [];
+        state.unrestrictedLevel = data.unrestrictedLevel;
+        showProfilePicker();
+      } catch (error) {
+        console.error('Profile list failed:', error);
+        if (state.token) showProfilePicker(PROFILE_PROBLEMS.list_failed());
+      }
+    }
+
+    function showProfilePicker(problem) {
+      state.pinProfile = null;
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('profile-heading').textContent = "Who's watching?";
+      document.getElementById('profile-pin-form').classList.remove('visible');
+      document.getElementById('profile-retry').style.display = problem ? '' : 'none';
+      document.getElementById('profile-back').style.display = !problem && state.profileId ? '' : 'none';
+      setProfileError(problem);
+      const list = document.getElementById('profile-list');
+      list.style.display = '';
+      list.replaceChildren(...(problem ? [] : state.profiles).map(profile => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary profile-choice';
+        const name = document.createElement('span');
+        name.textContent = profile.name;
+        button.append(name);
+        if (profile.hasPin) {
+          const note = document.createElement('small');
+          note.textContent = 'PIN';
+          button.append(note);
+        }
+        button.addEventListener('click', () => chooseProfile(profile));
+        return button;
+      }));
+      document.getElementById('profile-screen').classList.add('visible');
+      const first = list.querySelector('button');
+      if (first) first.focus();
+    }
+
+    function hideProfilePicker() {
+      document.getElementById('profile-screen').classList.remove('visible');
+    }
+
+    function profilePickerBack() {
+      if (state.pinProfile) showProfilePicker();
+      else hideProfilePicker();
+    }
+
+    function chooseProfile(profile) {
+      if (profile.id === state.profileId) { hideProfilePicker(); return; }
+      if (!profile.hasPin) { activateProfile(profile); return; }
+      state.pinProfile = profile;
+      setProfileError('');
+      document.getElementById('profile-heading').textContent = profile.name;
+      document.getElementById('profile-list').style.display = 'none';
+      document.getElementById('profile-back').style.display = '';
+      document.getElementById('profile-pin-form').classList.add('visible');
+      const input = document.getElementById('profile-pin');
+      input.value = '';
+      input.focus();
+    }
+
+    async function submitProfilePin(e) {
+      e.preventDefault();
+      const profile = state.pinProfile;
+      if (!profile) return;
+      const input = document.getElementById('profile-pin');
+      const button = document.getElementById('profile-pin-btn');
+      button.disabled = true;
+      setProfileError('');
+      try {
+        const response = await fetch(`${state.baseURL}/api/v1/profiles/${encodeURIComponent(profile.id)}/pin/verify`, {
+          method: 'POST',
+          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: input.value })
+        });
+        if (response.status === 401) { logout(); return; }
+        const data = await response.json().catch(() => ({}));
+        if (state.pinProfile !== profile) return;
+        if (response.ok && data.ok === true) { activateProfile(profile); return; }
+        setProfileError(profileProblem(data.error, data));
+      } catch (networkError) {
+        console.error('PIN check failed:', networkError);
+        setProfileError(PROFILE_PROBLEMS.unreachable());
+      } finally {
+        button.disabled = false;
+        input.value = '';
+        input.focus();
+      }
+    }
+
+    function activateProfile(profile) {
+      setProfile(profile.id);
+      window.location.reload();
+    }
+
     function logout() {
       state.token = null;
+      setProfile('');
+      state.profiles = [];
+      hideProfilePicker();
       localStorage.removeItem('ds_video_token');
       // Release cached artwork blobs — otherwise a signed-out session could still render
       // the previous account's posters from memory.
@@ -1749,8 +1979,12 @@
     function showApp() {
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('app').classList.add('visible');
-      document.getElementById('user-avatar').textContent = state.username.charAt(0).toUpperCase();
-      document.getElementById('user-name').textContent = state.username;
+      const active = state.profiles.find(p => p.id === state.profileId);
+      const shownName = active ? active.name : state.username;
+      document.getElementById('user-avatar').textContent = shownName.charAt(0).toUpperCase();
+      document.getElementById('user-name').textContent = shownName;
+      document.getElementById('switch-profile').style.display = state.profiles.length > 1 ? '' : 'none';
+      document.getElementById('nav-profile').classList.toggle('available', state.profiles.length > 1);
       loadSettings();
     }
 
@@ -1781,7 +2015,7 @@
       const response = await fetch(`${state.baseURL}${endpoint}`, {
         ...options,
         headers: {
-          'Authorization': `Bearer ${state.token}`,
+          ...authHeaders(),
           'Content-Type': 'application/json',
           ...options.headers
         }
@@ -1801,6 +2035,10 @@
       if (!response.ok) {
         let code = '';
         try { code = (await response.clone().json()).error || ''; } catch (_) {}
+        if (code === 'unknown_profile') {
+          setProfile('');
+          window.location.reload();
+        }
         throw new Error(code || `HTTP ${response.status}`);
       }
       const body = await response.json();
@@ -2150,6 +2388,12 @@
       navigateTo(state.viewBeforeSearch || 'home');
     }
 
+    function searchLimitNote() {
+      const active = state.profiles.find(p => p.id === state.profileId) || state.profiles[0];
+      if (!active || active.maxAgeLevel >= state.unrestrictedLevel) return '';
+      return `. Only titles allowed for ${active.name} are shown.`;
+    }
+
     async function runSearch(query) {
       const content = document.getElementById('view-content');
       const q = (query || '').trim();
@@ -2177,7 +2421,7 @@
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
               <h3>No results</h3>
-              <p>Nothing matched “${escapeHtml(q)}”</p>
+              <p>Nothing matched “${escapeHtml(q)}”${escapeHtml(searchLimitNote())}</p>
             </div>`;
         } else {
           loadingEl.outerHTML = `
@@ -3548,7 +3792,7 @@
     }
 
     function _loadAuthedImage(key, url, marker) {
-      fetch(url, { headers: { 'Authorization': 'Bearer ' + (state.token || '') } })
+      fetch(url, { headers: authHeaders() })
         .then(function (r) { return r.ok ? r.blob() : Promise.reject(r.status); })
         .then(function (blob) {
           var objURL = URL.createObjectURL(blob);

@@ -132,7 +132,7 @@ reveals nothing about other accounts. The profile management routes (`/profiles*
 unknown or deleted id falls back to FR-221, so a device holding a deleted profile can still load the picker,
 and the response names the profile actually used.
 
-**FR-221 [RYAN]** A request **without** the header (shipped app builds, the `/web` player, the Synology
+**FR-221 [RYAN]** A request **without** the header (shipped app builds, the `/web` player before FR-269, the Synology
 WebAPI compatibility layer, any client that predates profiles) resolves as follows:
 - If the account has **any restricted profile**, the request is served for the **most restricted** profile:
   the lowest maximum age level, ties going to the earliest-created.
@@ -453,6 +453,17 @@ owner's first PIN when none exists (FR-212). Home stays as FR-205 says: no picke
 prompt. "Switch Profile" in Settings still appears only when there is more than one profile to switch
 between. With no known profile list (an older server, or offline with nothing cached) there is nothing to
 manage and Settings shows no entry.
+
+**FR-269 [DESIGN, 2026-12-25] The web player has the profile picker.** If the account has more than one
+profile, the `/web` player asks "Who's watching?" after sign-in, and also when the remembered profile no longer
+exists. A profile with a PIN opens only after the server accepts the PIN; a wrong PIN, a lockout (with the
+time remaining) and an unreachable NAS each say so. The browser remembers the choice until sign-out, as
+iOS/iPadOS does (FR-260). "Switch Profile" is in the user menu, and in the bottom bar on a phone. Every
+request, artwork included, names the chosen profile (FR-220). A switch loads the page again, so nothing from
+the previous profile stays visible (FR-261). When a search on a restricted profile finds nothing, the page
+says that only titles allowed for that profile are shown (FR-265). An account with one profile sees no
+picker. *Reason:* Ryan searched the web player for "Die Hard" (R) and got no results, because FR-221 served
+the page for the most restricted profile and the page had no way to choose another.
 
 ## 9. Kids' collections
 

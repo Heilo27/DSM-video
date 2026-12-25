@@ -17,7 +17,7 @@ import (
 // closing brace at the same indent, or fails the test.
 func jsFunctionBody(t *testing.T, page, name string) string {
 	t.Helper()
-	re := regexp.MustCompile(`(?m)^(\s*)(?:async )?function ` + regexp.QuoteMeta(name) + `\(`)
+	re := regexp.MustCompile(`(?m)^([ \t]*)(?:async )?function ` + regexp.QuoteMeta(name) + `\(`)
 	loc := re.FindStringSubmatchIndex(page)
 	if loc == nil {
 		t.Fatalf("web/index.html has no function %s", name)
