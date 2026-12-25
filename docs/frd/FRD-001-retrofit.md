@@ -608,7 +608,8 @@ tvOS the close chevron is gone and Menu does its job.
 has chapters, the skip-next button (`forward.end.fill`) moves to the start of the next chapter, and each more
 press moves one chapter further. In the last chapter, or when the title has no chapters, it goes to 3 seconds
 before the end. Its VoiceOver name is "Next chapter" or "Skip to end", whichever it will do. The skip-back
-button still goes to the start of the title. *Derivation:* Ryan, 2026-12-25: "it should advance to the next
+button still goes to the start of the title. On iPhone and iPad, the skip and 15-second buttons take a tap on
+their full touch area, not only on the icon. *Derivation:* Ryan, 2026-12-25: "it should advance to the next
 chapter marker". Amends the "Skip to End" button of FR-064 and FR-312.
 **FR-065 [INFERRED]** — Back 15 / Forward 15 move the position by approximately 15 seconds and clamp
 safely at both ends of the runtime.

@@ -899,6 +899,7 @@ struct GestureVideoPlayer: View {
                         .font(.system(size: 20))
                         .foregroundStyle(.white)
                         .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .dsPlainButton()
                 .accessibilityLabel("Skip to start")
@@ -916,6 +917,7 @@ struct GestureVideoPlayer: View {
                         .font(.system(size: 35))
                         .foregroundStyle(.white)
                         .frame(minWidth: 55, minHeight: 55)
+                        .contentShape(Rectangle())
                 }
                 .dsPlainButton()
                 .accessibilityLabel("Rewind \(Int(skipBackwardSeconds)) seconds")
@@ -948,6 +950,7 @@ struct GestureVideoPlayer: View {
                         .font(.system(size: 35))
                         .foregroundStyle(.white)
                         .frame(minWidth: 55, minHeight: 55)
+                        .contentShape(Rectangle())
                 }
                 .dsPlainButton()
                 .accessibilityLabel("Forward \(Int(skipForwardSeconds)) seconds")
@@ -961,6 +964,7 @@ struct GestureVideoPlayer: View {
                         .font(.system(size: 20))
                         .foregroundStyle(.white)
                         .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .dsPlainButton()
                 .accessibilityLabel(skipNextLabel)

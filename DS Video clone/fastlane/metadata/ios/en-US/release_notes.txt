@@ -1,4 +1,5 @@
 FIXED
 • The skip next button in the player now goes to the next chapter. In the last chapter, or in a video without chapters, it goes to the end.
+• The skip and 15-second buttons in the player now take a tap on their full area, not only on the icon.
 
 Update DSVideoServer on your NAS to 0.3.9-0017. Its web player now has profiles and opens your films at the saved position.
