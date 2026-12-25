@@ -1,8 +1,4 @@
 FIXED
-• When you move the slider in a video that your server is still converting, the video now goes to the point you chose.
-• A saved position in such a video opens at that point.
+• The skip next button in the player now goes to the next chapter. In the last chapter, or in a video without chapters, it goes to the end.
 
-NEW
-• Settings > Server shows an administrator which files your server does not convert, and why.
-
-Update DSVideoServer on your NAS to 0.3.9-0015 to get all of these changes. It also keeps 5.1 surround sound in converted videos, and repairs new videos that would play with jumps.
+Update DSVideoServer on your NAS to 0.3.9-0017. Its web player now has profiles and opens your films at the saved position.
