@@ -49,29 +49,147 @@ func returnsError(info *types.Info, call *ast.CallExpr) bool {
 	}
 }
 
+var infallibleCalls = map[string]bool{
+	"fmt.Print": true, "fmt.Printf": true, "fmt.Println": true,
+	"(*bytes.Buffer).Write": true, "(*bytes.Buffer).WriteByte": true,
+	"(*bytes.Buffer).WriteRune": true, "(*bytes.Buffer).WriteString": true,
+	"(*strings.Builder).Write": true, "(*strings.Builder).WriteByte": true,
+	"(*strings.Builder).WriteRune": true, "(*strings.Builder).WriteString": true,
+}
+
+var writerCalls = map[string]bool{"fmt.Fprint": true, "fmt.Fprintf": true, "fmt.Fprintln": true}
+
+var safeWriters = map[string]bool{"*strings.Builder": true, "*bytes.Buffer": true, "net/http.ResponseWriter": true}
+
+var readOpeners = map[string]bool{
+	"os.Open": true, "(*os.Root).Open": true, "archive/zip.OpenReader": true, "(*archive/zip.File).Open": true,
+	"compress/gzip.NewReader": true, "compress/zlib.NewReader": true,
+	"(*database/sql.DB).Query": true, "(*database/sql.DB).QueryContext": true,
+	"(*database/sql.Tx).Query": true, "(*database/sql.Tx).QueryContext": true,
+	"(*database/sql.Conn).QueryContext": true,
+	"(*database/sql.Stmt).Query":        true, "(*database/sql.Stmt).QueryContext": true,
+}
+
+func calledFunction(info *types.Info, call *ast.CallExpr) (*types.Func, bool) {
+	var name *ast.Ident
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.SelectorExpr:
+		name = fun.Sel
+	case *ast.Ident:
+		name = fun
+	default:
+		return nil, false
+	}
+	fn, ok := info.Uses[name].(*types.Func)
+	return fn, ok
+}
+
+func safeWriter(info *types.Info, writer ast.Expr) bool {
+	if sel, ok := ast.Unparen(writer).(*ast.SelectorExpr); ok {
+		if v, ok := info.Uses[sel.Sel].(*types.Var); ok && v.Pkg() != nil && v.Pkg().Path() == "os" {
+			return v.Name() == "Stdout" || v.Name() == "Stderr"
+		}
+	}
+	t := info.TypeOf(writer)
+	return t != nil && safeWriters[t.String()]
+}
+
 func cannotFail(info *types.Info, call *ast.CallExpr) bool {
 	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return false
 	}
 	if receiver := info.TypeOf(sel.X); receiver != nil && strings.HasPrefix(receiver.String(), "hash.") {
-		return true
+		return sel.Sel.Name == "Write"
 	}
-	fn, ok := info.Uses[sel.Sel].(*types.Func)
+	fn, ok := calledFunction(info, call)
 	if !ok {
 		return false
 	}
-	for _, prefix := range []string{"fmt.Print", "fmt.Fprint", "(*bytes.Buffer).Write", "(*strings.Builder).Write"} {
-		if strings.HasPrefix(fn.FullName(), prefix) {
-			return true
-		}
+	if writerCalls[fn.FullName()] {
+		return len(call.Args) > 0 && safeWriter(info, call.Args[0])
 	}
-	return false
+	return infallibleCalls[fn.FullName()]
 }
 
-func deferredCleanup(call *ast.CallExpr) bool {
+func opensForReading(info *types.Info, value ast.Expr) bool {
+	call, ok := ast.Unparen(value).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn, ok := calledFunction(info, call)
+	if !ok {
+		return false
+	}
+	if fn.FullName() == "os.OpenFile" && len(call.Args) > 1 {
+		flag := info.Types[call.Args[1]].Value
+		return flag != nil && flag.String() == "0"
+	}
+	return readOpeners[fn.FullName()]
+}
+
+func readHandles(info *types.Info, files []*ast.File) map[types.Object]bool {
+	handles := map[types.Object]bool{}
+	record := func(target ast.Expr, value ast.Expr) {
+		name, ok := target.(*ast.Ident)
+		if !ok {
+			return
+		}
+		object := info.Defs[name]
+		if object == nil {
+			object = info.Uses[name]
+		}
+		if object == nil || isError(object.Type()) {
+			return
+		}
+		reading, seen := handles[object]
+		handles[object] = opensForReading(info, value) && (reading || !seen)
+	}
+	visit := func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.AssignStmt:
+			for i, target := range n.Lhs {
+				record(target, n.Rhs[min(i, len(n.Rhs)-1)])
+			}
+		case *ast.ValueSpec:
+			for i, name := range n.Names {
+				if len(n.Values) > 0 {
+					record(name, n.Values[min(i, len(n.Values)-1)])
+				}
+			}
+		}
+		return true
+	}
+	for _, file := range files {
+		ast.Inspect(file, visit)
+	}
+	return handles
+}
+
+func messageBody(info *types.Info, handle ast.Expr) bool {
+	sel, ok := ast.Unparen(handle).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Body" {
+		return false
+	}
+	owner := info.TypeOf(sel.X)
+	return owner != nil && (owner.String() == "*net/http.Response" || owner.String() == "*net/http.Request")
+}
+
+func deferredCleanup(info *types.Info, call *ast.CallExpr, handles map[types.Object]bool) bool {
 	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	return ok && (sel.Sel.Name == "Close" || sel.Sel.Name == "Rollback")
+	if !ok {
+		return false
+	}
+	if sel.Sel.Name == "Rollback" {
+		return true
+	}
+	if sel.Sel.Name != "Close" {
+		return false
+	}
+	if name, ok := ast.Unparen(sel.X).(*ast.Ident); ok {
+		return handles[info.Uses[name]]
+	}
+	return messageBody(info, sel.X)
 }
 
 func blankedErrors(info *types.Info, lhs []ast.Expr, rhs []ast.Expr) []token.Pos {
@@ -102,7 +220,7 @@ func blankedErrors(info *types.Info, lhs []ast.Expr, rhs []ast.Expr) []token.Pos
 	return found
 }
 
-func inspect(info *types.Info, file *ast.File, report func(token.Pos, string)) {
+func inspect(info *types.Info, file *ast.File, handles map[types.Object]bool, report func(token.Pos, string)) {
 	dropped := func(call *ast.CallExpr, rule string) {
 		if returnsError(info, call) && !cannotFail(info, call) {
 			report(call.Pos(), rule)
@@ -117,7 +235,7 @@ func inspect(info *types.Info, file *ast.File, report func(token.Pos, string)) {
 		case *ast.GoStmt:
 			dropped(n.Call, "ignored_error_go")
 		case *ast.DeferStmt:
-			if !deferredCleanup(n.Call) {
+			if !deferredCleanup(info, n.Call, handles) {
 				dropped(n.Call, "ignored_error_defer")
 			}
 		case *ast.AssignStmt:
@@ -201,8 +319,9 @@ func run() error {
 			return fmt.Errorf("type check %s: %w", id, err)
 		}
 		checked++
+		handles := readHandles(info, files)
 		for _, file := range files {
-			inspect(info, file, func(pos token.Pos, rule string) {
+			inspect(info, file, handles, func(pos token.Pos, rule string) {
 				at := fset.Position(pos)
 				rel, err := filepath.Rel(root, at.Filename)
 				if err != nil {
