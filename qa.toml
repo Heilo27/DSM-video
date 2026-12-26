@@ -1,0 +1,33 @@
+[roots]
+"backend/**" = "tool"
+"DS Video clone/**" = "app"
+
+[checks.go-build]
+cmd = "cd backend && go build ./..."
+only_if = ["backend/**", "qa.toml"]
+
+[checks.go-vet]
+cmd = "cd backend && go vet ./..."
+only_if = ["backend/**", "qa.toml"]
+
+[checks.go-ignored-errors]
+cmd = "python3 -B scripts/qa/ratchet.py check go"
+only_if = ["backend/**", "scripts/qa/**", "qa/**", "qa.toml"]
+
+[checks.go-tests]
+cmd = "python3 -B scripts/qa/affected.py go-tests"
+only_if = ["backend/**", "scripts/sprint-convert.sh", "tools/convert-library.sh", "scripts/qa/**", "qa.toml"]
+
+[checks.swiftlint]
+cmd = "python3 -B scripts/qa/ratchet.py check swift"
+only_if = ["**/*.swift", ".swiftlint.yml", "scripts/qa/**", "qa/**", "qa.toml"]
+
+[checks.swift-build]
+cmd = "python3 -B scripts/qa/affected.py swift-build"
+only_if = ["DS Video clone/**", "qa.toml"]
+timeout = 1200
+
+[checks.swift-tests]
+cmd = "python3 -B scripts/qa/affected.py swift-tests"
+only_if = ["DS Video clone/**", "scripts/qa/**", "qa.toml"]
+timeout = 1200

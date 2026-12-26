@@ -1,0 +1,32 @@
+only_rules:
+  - force_unwrapping
+  - force_try
+  - force_cast
+  - custom_rules
+force_unwrapping:
+  severity: error
+force_try:
+  severity: error
+force_cast:
+  severity: error
+custom_rules:
+  optional_try:
+    regex: '\btry\?'
+    match_kinds: keyword
+    message: "try? drops the error; handle it or return a Result"
+    severity: error
+  empty_catch:
+    regex: '\bcatch\b[^{}\n]*\{(?:\s|//[^\n]*\n|/\*[\s\S]*?\*/)*\}'
+    excluded_match_kinds: [string]
+    message: "empty catch swallows the error"
+    severity: error
+  unchecked_sendable:
+    regex: '@unchecked\s+Sendable'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "@unchecked Sendable turns off the concurrency check"
+    severity: error
+  nonisolated_unsafe:
+    regex: '\bnonisolated\(unsafe\)'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "nonisolated(unsafe) turns off the concurrency check"
+    severity: error
