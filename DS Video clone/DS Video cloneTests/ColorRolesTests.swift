@@ -118,10 +118,9 @@ enum ColorRoleSource {
     for _ in 0..<2 { base.deleteLastPathComponent() }
     base.appendPathComponent(relative)
     let root = base.standardizedFileURL
-    let walker = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-    return walker.compactMap { ($0 as? URL)?.path }
+    let walker = try #require(FileManager.default.enumerator(atPath: root.path))
+    return walker.compactMap { $0 as? String }
       .filter { $0.hasSuffix(".swift") }
-      .map { String($0.dropFirst(root.path.count + 1)) }
       .sorted()
   }
 }
