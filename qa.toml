@@ -18,6 +18,10 @@ only_if = ["backend/**", "scripts/qa/**", "qa/**", "qa.toml"]
 cmd = "python3 -B scripts/qa/affected.py go-tests"
 only_if = ["**"]
 
+[checks.ratchet-tests]
+cmd = "python3 -B scripts/qa/test_ratchet.py"
+only_if = ["scripts/qa/**", ".swiftlint.yml", "qa.toml"]
+
 [checks.swiftlint]
 cmd = "python3 -B scripts/qa/ratchet.py check swift"
 only_if = ["**/*.swift", ".swiftlint.yml", "scripts/qa/**", "qa/**", "qa.toml"]

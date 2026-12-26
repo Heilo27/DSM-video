@@ -9,6 +9,16 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SWIFT_CONFIG = ".swiftlint.yml"
 DISABLE_DIRECTIVE = "swiftlint:" + "disable"
+APPROVAL = (
+    f"{SWIFT_CONFIG} may only become stricter: add a rule and fix what it reports in the same change. "
+    "A relaxation needs a person to approve it; this check cannot pass one."
+)
+COSMETIC_KEYS = ("message:", "name:", "severity:")
+SCOPE_KEYS = {
+    "excluded", "included", "disabled_rules", "opt_in_rules", "only_rules",
+    "analyzer_rules", "parent_config", "child_config",
+}
+SHOWN_PER_KIND = 8
 
 
 class RatchetError(Exception):
@@ -116,14 +126,88 @@ def base_baseline(language):
     return None if text is None else parse_baseline(text)
 
 
-def base_config_findings():
+def merge_base_lint():
     before = base_file(SWIFT_CONFIG)
-    if before is None or before == "\n".join(read_lines(SWIFT_CONFIG)):
+    after = "\n".join(read_lines(SWIFT_CONFIG))
+    if before is None or before == after:
         return None
     with tempfile.NamedTemporaryFile("w", dir=ROOT, prefix=".swiftlint-base-", suffix=".yml", encoding="utf-8") as handle:
         handle.write(before)
         handle.flush()
-        return keyed(swift_findings(handle.name))
+        return before, after, keyed(swift_findings(handle.name))
+
+
+def opens_list(line):
+    return line.endswith(":") and not line.startswith("- ")
+
+
+def config_settings(text):
+    settings = collections.Counter()
+    stack = []
+    for raw in text.split("\n"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        depth = len(raw) - len(raw.lstrip())
+        item = line.startswith("- ")
+        while stack and (stack[-1][0] > depth or stack[-1][0] == depth and not (item and opens_list(stack[-1][1]))):
+            stack.pop()
+        stack.append((depth, line))
+        settings[tuple(entry for _, entry in stack)] += 1
+    return settings
+
+
+def rule_names(settings):
+    names = set()
+    for path in settings:
+        if len(path) == 2 and path[0] == "only_rules:":
+            names.add(path[1].removeprefix("- ").strip("'\""))
+        if len(path) == 2 and path[0] == "custom_rules:":
+            names.add(path[1].rstrip(":"))
+    return names
+
+
+def removed_rules(old, new):
+    return sorted(rule_names(old) - rule_names(new))
+
+
+def located(found):
+    return collections.Counter((path, line, rule) for (rule, path, _), lines in found.items() for line in lines)
+
+
+def lost_findings(old_found, new_found):
+    return sorted((located(old_found) - located(new_found)).elements())
+
+
+def adds_a_rule(path, old, new):
+    if path[0] == "only_rules:" and len(path) == 2:
+        return path[1].startswith("- ")
+    if path[0] == "custom_rules:" and len(path) > 1:
+        block = path[:2]
+        return block not in old and any(p[:2] == block and len(p) == 3 and p[2].startswith("regex:") for p in new)
+    name = path[0].rstrip(":")
+    return path[:1] not in old and name not in SCOPE_KEYS and name in rule_names(new) - rule_names(old)
+
+
+def changed_settings(old, new):
+    dropped = sorted((old - new).elements())
+    added = sorted(p for p in (new - old).elements() if not adds_a_rule(p, old, new))
+    return [p for p in dropped + added if not p[-1].startswith(COSMETIC_KEYS)]
+
+
+def relaxations(before, after, old_found, new_found):
+    old, new = config_settings(before), config_settings(after)
+    kinds = (
+        [f"REMOVED {SWIFT_CONFIG} rule: {name}" for name in removed_rules(old, new)],
+        [f"LOST {path}:{line}: {rule}" for path, line, rule in lost_findings(old_found, new_found)],
+        [f"CHANGED {SWIFT_CONFIG} setting: {' '.join(path)}" for path in changed_settings(old, new)],
+    )
+    shown = []
+    for rows in kinds:
+        shown.extend(rows[:SHOWN_PER_KIND])
+        if len(rows) > SHOWN_PER_KIND:
+            shown.append(f"and {len(rows) - SHOWN_PER_KIND} more like: {rows[0].split(':')[0]}")
+    return shown
 
 
 def by_content(counter):
@@ -155,23 +239,31 @@ def check(language):
     if before is not None:
         for (rule, text), extra in grown(allowed, before):
             failures.append(f"RAISED {baseline_path(language)}: {rule} +{extra}: {text}")
-    old = base_config_findings() if language == "swift" else None
+    lint = merge_base_lint() if language == "swift" else None
     hidden = 0
-    if old is not None:
-        for (rule, text), extra in grown(counts(old), allowed if before is None else before):
-            places = ", ".join(f"{p}:{n}" for (r, p, t), lines in old.items() if (r, t) == (rule, text) for n in lines)
+    relaxed = []
+    if lint is not None:
+        old_config, new_config, old_found = lint
+        for (rule, text), extra in grown(counts(old_found), allowed if before is None else before):
+            places = ", ".join(
+                f"{p}:{n}" for (r, p, t), lines in old_found.items() if (r, t) == (rule, text) for n in lines
+            )
             failures.append(f"NEW under the merge-base {SWIFT_CONFIG}: {rule} +{extra}: {text} ({places})")
             hidden += extra
-    if failures:
-        for failure in failures:
+        relaxed = relaxations(old_config, new_config, old_found, found)
+    if failures or relaxed:
+        for failure in failures + relaxed:
             print(failure)
-        if stale and not new:
+        if relaxed:
+            print(APPROVAL)
+        elif stale and not new:
             print(f"Run: python3 -B scripts/qa/ratchet.py update {language}")
         extra = f", {hidden} new under the merge-base config" if hidden else ""
+        extra += f", {SWIFT_CONFIG} relaxed: a person must approve" if relaxed else ""
         print(f"ratchet {language}: FAIL, {len(new)} new, {len(stale)} stale{extra}")
         return 1
     totals = collections.Counter()
-    also = "" if old is None else ", also clean under the merge-base config"
+    also = "" if lint is None else ", also clean under the merge-base config"
     for (rule, _, _), count in current.items():
         totals[rule] += count
     summary = ", ".join(f"{rule}={totals[rule]}" for rule in sorted(totals))
@@ -180,7 +272,16 @@ def check(language):
 
 
 def update(language):
-    current = counts(collect(language))
+    found = collect(language)
+    current = counts(found)
+    lint = merge_base_lint() if language == "swift" else None
+    relaxed = relaxations(lint[0], lint[1], lint[2], found) if lint else []
+    if relaxed:
+        for row in relaxed:
+            print(row)
+        print(APPROVAL)
+        print(f"ratchet {language}: refused, {SWIFT_CONFIG} relaxed: a person must approve")
+        return 1
     before = local_baseline(language)
     if before is None:
         before = base_baseline(language)
