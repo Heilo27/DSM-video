@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -11,23 +10,10 @@ from ratchet import ROOT, RatchetError, merge_base, run
 
 BACKEND = "backend/"
 APPLE = "DS Video clone/"
-FASTLANE = APPLE + "fastlane/"
 PROJECT = APPLE + "DSM Video.xcodeproj"
 IOS_SCHEME = "DSM Video"
 TVOS_SCHEME = "DS Video clone tvOS"
 TEST_TARGET = "DSM VideoTests"
-TEST_SOURCES = APPLE + "DS Video cloneTests/"
-TEST_TOOLING = ("scripts/qa/", "qa.toml")
-MODULE_FILES = (BACKEND + "go.mod", BACKEND + "go.sum")
-SHARED_INPUTS = ("docs/test-vectors/",)
-GO_INPUTS = ("scripts/sprint-convert.sh", "tools/convert-library.sh", *SHARED_INPUTS)
-SWIFT_INPUTS = ("spk/DSVideoServer/INFO", "scripts/check-tvos-focus.sh", *SHARED_INPUTS)
-NOT_TEST_INPUTS = re.compile(
-    r"(?:docs|designs|tvos|spk|tools|scripts|qa|\.github|DS Video clone/fastlane)/"
-    r"|[^/]+\.(?:md|sh)$"
-    r"|(?:Brewfile|\.gitignore|\.mcp\.json|\.swiftlint\.yml)$"
-)
-REASONS_SHOWN = 20
 
 
 def changed_files():
@@ -36,91 +22,22 @@ def changed_files():
     return sorted({p for p in (tracked + untracked).split("\0") if p})
 
 
-def read(path):
-    with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
-        return handle.read()
+def affecting(changed, other_tree):
+    return [
+        path for path in changed
+        if not path.startswith(other_tree)
+        and not (path.endswith(".md") and not path.startswith((BACKEND, APPLE)))
+    ]
 
 
-def go_packages():
-    out = run(["go", "list", "-json=ImportPath,Dir,Deps,TestImports,XTestImports", "./..."], cwd=os.path.join(ROOT, BACKEND))
-    decoder = json.JSONDecoder()
-    packages = []
-    position = 0
-    while position < len(out.rstrip()):
-        package, position = decoder.raw_decode(out, position)
-        packages.append(package)
-        while position < len(out) and out[position].isspace():
-            position += 1
-    return packages
+def why(paths):
+    extra = f" (+{len(paths) - 1} more)" if len(paths) > 1 else ""
+    return f"because {paths[0]} changed{extra}"
 
 
-def go_selection(changed):
-    packages = go_packages()
-    everything = sorted(p["ImportPath"] for p in packages)
-    by_dir = {os.path.relpath(os.path.realpath(p["Dir"]), os.path.realpath(ROOT)): p for p in packages}
-    test_text = {
-        package["ImportPath"]: "".join(
-            read(os.path.join(folder, f)) for f in os.listdir(os.path.join(ROOT, folder)) if f.endswith("_test.go")
-        )
-        for folder, package in by_dir.items()
-    }
-    touched = {}
-    full = {}
-    for path in changed:
-        name = os.path.basename(path)
-        holders = [] if path.endswith(".go") else [p for p, text in test_text.items() if name in text]
-        if path.startswith(TEST_TOOLING):
-            full[path] = "test tooling changed, all packages"
-        elif path in MODULE_FILES:
-            full[path] = "module file changed, all packages"
-        elif path.startswith(BACKEND):
-            folder = os.path.dirname(path)
-            while folder and folder not in by_dir:
-                folder = os.path.dirname(folder)
-            if not folder:
-                full[path] = "backend file outside every package, all packages"
-                continue
-            for package in [by_dir[folder]["ImportPath"], *holders]:
-                touched.setdefault(package, path)
-        elif holders:
-            for package in holders:
-                touched.setdefault(package, path)
-        elif path.startswith(GO_INPUTS):
-            full[path] = "Go test input, all packages"
-        elif not path.startswith(APPLE) and not NOT_TEST_INPUTS.match(path):
-            full[path] = "unknown file, all packages"
-    reasons = [f"{path}: {why}" for path, why in full.items()]
-    if full:
-        return everything, reasons
-    deps = {p["ImportPath"]: set(p.get("Deps", [])) | {p["ImportPath"]} for p in packages}
-    selected = []
-    for package in packages:
-        reach = set(deps[package["ImportPath"]])
-        for imported in package.get("TestImports", []) + package.get("XTestImports", []):
-            reach |= deps.get(imported, set())
-        hits = sorted(reach & set(touched))
-        if hits:
-            selected.append(package["ImportPath"])
-            reasons.append(f"{package['ImportPath']}: reaches {touched[hits[0]]}")
-    return sorted(selected), reasons
-
-
-def report(label, reasons):
-    for reason in reasons[:REASONS_SHOWN]:
-        print(f"{label}: {reason}")
-    if len(reasons) > REASONS_SHOWN:
-        print(f"{label}: and {len(reasons) - REASONS_SHOWN} more reason(s)")
-    sys.stdout.flush()
-
-
-def why(reasons):
-    extra = f" (+{len(reasons) - 1} more)" if len(reasons) > 1 else ""
-    return f"{reasons[0]}{extra}"
-
-
-def run_go_test(packages):
+def run_go_test():
     process = subprocess.Popen(
-        ["go", "test", "-count=1", "-json", *packages],
+        ["go", "test", "-count=1", "-json", "./..."],
         cwd=os.path.join(ROOT, BACKEND), stdout=subprocess.PIPE, text=True, errors="replace",
     )
     held = {}
@@ -151,41 +68,15 @@ def run_go_test(packages):
 
 
 def go_tests():
-    selected, reasons = go_selection(changed_files())
-    if not selected:
-        print("go tests: not run, no changed file is a Go test input")
+    paths = affecting(changed_files(), APPLE)
+    if not paths:
+        print("go tests: not run, only app files or documentation changed")
         return 0
-    report("go tests", reasons)
-    print(f"go tests: running {len(selected)} package(s): {' '.join(selected)}", flush=True)
-    code, executed = run_go_test(selected)
+    print(f"go tests: running every package, {why(paths)}", flush=True)
+    code, executed = run_go_test()
     verdict = "FAIL" if code else "PASS" if executed else "NO TEST RAN"
-    print(f"go tests: {verdict}, {executed} test(s) in {len(selected)} package(s), {why(reasons)}")
+    print(f"go tests: {verdict}, {executed} test(s) run, all packages, {why(paths)}")
     return code or (0 if executed else 1)
-
-
-def swift_selection(changed):
-    test_text = "".join(
-        read(os.path.relpath(os.path.join(folder, f), ROOT))
-        for folder, _, files in os.walk(os.path.join(ROOT, TEST_SOURCES))
-        for f in files
-        if f.endswith(".swift")
-    )
-    reasons = []
-    for path in changed:
-        if path.startswith(TEST_TOOLING):
-            reason = "test tooling changed"
-        elif path.startswith(APPLE) and not path.startswith(FASTLANE):
-            reason = "app or test file"
-        elif os.path.basename(path) in test_text:
-            reason = "named in a Swift test"
-        elif path.startswith(SWIFT_INPUTS):
-            reason = "Swift test input"
-        elif path.startswith(BACKEND) or NOT_TEST_INPUTS.match(path):
-            continue
-        else:
-            reason = "unknown file"
-        reasons.append(f"{path}: {reason}")
-    return reasons
 
 
 def derived_data(platform):
@@ -229,12 +120,11 @@ def take_simulator():
 
 
 def swift_tests():
-    reasons = swift_selection(changed_files())
-    if not reasons:
-        print("swift tests: not run, no changed file is a Swift test input")
+    paths = affecting(changed_files(), BACKEND)
+    if not paths:
+        print("swift tests: not run, only backend files or documentation changed")
         return 0
-    report("swift tests", reasons)
-    print(f"swift tests: running the full {TEST_TARGET} target", flush=True)
+    print(f"swift tests: running the full {TEST_TARGET} target, {why(paths)}", flush=True)
     udid, lock = take_simulator()
     work = tempfile.mkdtemp(prefix="dsv-preqa-")
     bundle = os.path.join(work, "tests.xcresult")
@@ -247,11 +137,11 @@ def swift_tests():
         summary = json.loads(run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", bundle]))
         for failure in summary.get("testFailures", []):
             print(f"{failure.get('testIdentifierString')}: {failure.get('failureText')}")
-        total = summary.get("totalTestCount", 0)
         failed = summary.get("failedTests", 0)
-        passed = code == 0 and total > 0 and failed == 0
-        print(f"swift tests: {'PASS' if passed else 'FAIL'}, {total} run, {failed} failed, full target, {why(reasons)}")
-        return 0 if passed else code or 1
+        executed = summary.get("passedTests", 0) + summary.get("expectedFailures", 0) + failed
+        verdict = "FAIL" if code or failed else "PASS" if executed else "NO TEST RAN"
+        print(f"swift tests: {verdict}, {executed} test(s) run, {failed} failed, full target, {why(paths)}")
+        return 0 if verdict == "PASS" else code or 1
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if lock:

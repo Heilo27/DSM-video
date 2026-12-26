@@ -2,9 +2,9 @@
 import collections
 import json
 import os
-import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SWIFT_CONFIG = ".swiftlint.yml"
@@ -32,12 +32,12 @@ def read_lines(path):
         return handle.read().split("\n")
 
 
-def swift_findings():
+def swift_findings(config=SWIFT_CONFIG):
     files = source_files("*.swift")
     if not files:
         raise RatchetError("no Swift file found")
     out = run(
-        ["swiftlint", "lint", "--quiet", "--no-cache", "--config", ".swiftlint.yml", "--reporter", "json", "--", *files],
+        ["swiftlint", "lint", "--quiet", "--no-cache", "--config", config, "--reporter", "json", "--", *files],
         ok=(0, 2),
     )
     found = [
@@ -63,14 +63,22 @@ def go_findings():
 PRODUCERS = {"swift": swift_findings, "go": go_findings}
 
 
-def collect(language):
+def keyed(findings):
     cache = {}
     keys = collections.defaultdict(list)
-    for path, line, rule in PRODUCERS[language]():
+    for path, line, rule in findings:
         if path not in cache:
             cache[path] = read_lines(path)
         keys[(rule, path, cache[path][line - 1].strip())].append(line)
     return keys
+
+
+def collect(language):
+    return keyed(PRODUCERS[language]())
+
+
+def counts(found):
+    return collections.Counter({key: len(lines) for key, lines in found.items()})
 
 
 def baseline_path(language):
@@ -96,24 +104,26 @@ def merge_base():
     return run(["git", "merge-base", os.environ.get("PREQA_BASE", "origin/main"), "HEAD"]).strip()
 
 
-def base_baseline(language):
+def base_file(path):
     base = merge_base()
-    path = baseline_path(language)
     if not run(["git", "ls-tree", "--name-only", base, "--", path]).strip():
         return None
-    return parse_baseline(run(["git", "show", f"{base}:{path}"]))
+    return run(["git", "show", f"{base}:{path}"])
 
 
-def config_names(text):
-    return set(re.findall(r"^  (?:- )?([\w./-]+):?$", text, re.M))
+def base_baseline(language):
+    text = base_file(baseline_path(language))
+    return None if text is None else parse_baseline(text)
 
 
-def removed_rules():
-    base = merge_base()
-    if not run(["git", "ls-tree", "--name-only", base, "--", SWIFT_CONFIG]).strip():
-        return []
-    now = config_names("\n".join(read_lines(SWIFT_CONFIG)))
-    return sorted(config_names(run(["git", "show", f"{base}:{SWIFT_CONFIG}"])) - now)
+def base_config_findings():
+    before = base_file(SWIFT_CONFIG)
+    if before is None or before == "\n".join(read_lines(SWIFT_CONFIG)):
+        return None
+    with tempfile.NamedTemporaryFile("w", dir=ROOT, prefix=".swiftlint-base-", suffix=".yml", encoding="utf-8") as handle:
+        handle.write(before)
+        handle.flush()
+        return keyed(swift_findings(handle.name))
 
 
 def by_content(counter):
@@ -129,7 +139,7 @@ def grown(now, before):
 
 def check(language):
     found = collect(language)
-    current = collections.Counter({key: len(lines) for key, lines in found.items()})
+    current = counts(found)
     allowed = local_baseline(language)
     if allowed is None:
         raise RatchetError(f"{baseline_path(language)} is missing")
@@ -145,25 +155,32 @@ def check(language):
     if before is not None:
         for (rule, text), extra in grown(allowed, before):
             failures.append(f"RAISED {baseline_path(language)}: {rule} +{extra}: {text}")
-    if language == "swift":
-        failures.extend(f"REMOVED {SWIFT_CONFIG}: {name}" for name in removed_rules())
+    old = base_config_findings() if language == "swift" else None
+    hidden = 0
+    if old is not None:
+        for (rule, text), extra in grown(counts(old), allowed if before is None else before):
+            places = ", ".join(f"{p}:{n}" for (r, p, t), lines in old.items() if (r, t) == (rule, text) for n in lines)
+            failures.append(f"NEW under the merge-base {SWIFT_CONFIG}: {rule} +{extra}: {text} ({places})")
+            hidden += extra
     if failures:
         for failure in failures:
             print(failure)
         if stale and not new:
             print(f"Run: python3 -B scripts/qa/ratchet.py update {language}")
-        print(f"ratchet {language}: FAIL, {len(new)} new, {len(stale)} stale")
+        extra = f", {hidden} new under the merge-base config" if hidden else ""
+        print(f"ratchet {language}: FAIL, {len(new)} new, {len(stale)} stale{extra}")
         return 1
     totals = collections.Counter()
+    also = "" if old is None else ", also clean under the merge-base config"
     for (rule, _, _), count in current.items():
         totals[rule] += count
     summary = ", ".join(f"{rule}={totals[rule]}" for rule in sorted(totals))
-    print(f"ratchet {language}: PASS, baselined {sum(totals.values())} ({summary})")
+    print(f"ratchet {language}: PASS, baselined {sum(totals.values())} ({summary}){also}")
     return 0
 
 
 def update(language):
-    current = collections.Counter({key: len(lines) for key, lines in collect(language).items()})
+    current = counts(collect(language))
     before = local_baseline(language)
     if before is None:
         before = base_baseline(language)
