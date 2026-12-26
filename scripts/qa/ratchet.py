@@ -2,10 +2,12 @@
 import collections
 import json
 import os
+import re
 import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SWIFT_CONFIG = ".swiftlint.yml"
 DISABLE_DIRECTIVE = "swiftlint:" + "disable"
 
 
@@ -102,6 +104,18 @@ def base_baseline(language):
     return parse_baseline(run(["git", "show", f"{base}:{path}"]))
 
 
+def config_names(text):
+    return set(re.findall(r"^  (?:- )?([\w./-]+):?$", text, re.M))
+
+
+def removed_rules():
+    base = merge_base()
+    if not run(["git", "ls-tree", "--name-only", base, "--", SWIFT_CONFIG]).strip():
+        return []
+    now = config_names("\n".join(read_lines(SWIFT_CONFIG)))
+    return sorted(config_names(run(["git", "show", f"{base}:{SWIFT_CONFIG}"])) - now)
+
+
 def by_content(counter):
     total = collections.Counter()
     for (rule, _, line), count in counter.items():
@@ -131,6 +145,8 @@ def check(language):
     if before is not None:
         for (rule, text), extra in grown(allowed, before):
             failures.append(f"RAISED {baseline_path(language)}: {rule} +{extra}: {text}")
+    if language == "swift":
+        failures.extend(f"REMOVED {SWIFT_CONFIG}: {name}" for name in removed_rules())
     if failures:
         for failure in failures:
             print(failure)
