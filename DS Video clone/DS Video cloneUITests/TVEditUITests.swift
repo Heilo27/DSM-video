@@ -36,10 +36,14 @@ final class TVEditUITests: XCTestCase {
     try await super.tearDown()
   }
 
+  private func card(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+  }
+
   func testTheTVEditStandsBesideTheOriginalAndOpensItsOwnPage() throws {
     let app = UITest.launchAgainst(server)
-    let original = app.buttons["Stub Movie, 2020"].firstMatch
-    let edit = app.buttons["Stub Movie (TV Edit), 2020"].firstMatch
+    let original = card(app, "Stub Movie, 2020")
+    let edit = card(app, "Stub Movie (TV Edit), 2020")
     requireExists(original, "the original", timeout: UITest.launchTimeout)
     requireExists(edit, "the TV Edit")
     XCTAssertEqual(original.frame.midY, edit.frame.midY, accuracy: 1)
