@@ -546,7 +546,10 @@ struct ItemPosterCell: View {
   @ViewBuilder
   private var cellFooter: some View {
     VStack(alignment: .leading, spacing: .dsSpaceXXS) {
-      Text(item.title)
+      if let edition = TitleEdition.split(item.title).edition {
+        EditionBadge(edition: edition)
+      }
+      Text(TitleEdition.split(item.title).title)
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.white)
         .lineLimit(2)

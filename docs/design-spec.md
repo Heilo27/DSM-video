@@ -229,8 +229,9 @@ NavigationView
 3. **Progress bar** — pinned to bottom edge of each card. 3pt height. Track: `dsBorderStrong`. Fill: `dsAccent`. Width = `cardWidth * watchedPercent`. Only show if `watchedPercent > 0`.
 
 4. **Watched badge** — green circle + checkmark in top-right if `watchedPercent == 100`.
+5. **Edition badge** (`EditionBadge`, FR-322): white capsule, black text, "TV Edit". Above the title on iPhone and iPad posters, top-left on Apple TV cards, bottom-left on episode pictures. The title beside it leaves out "(TV Edit)".
 
-5. **Item count** — show "127 movies" in `dsTextMuted` 13pt below the grid.
+6. **Item count** — show "127 movies" in `dsTextMuted` 13pt below the grid.
 
 ```swift
 // PosterCard view

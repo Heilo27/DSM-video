@@ -740,10 +740,15 @@ private struct ContinueWatchingCard: View {
       // Two guards: cap Dynamic Type growth for this label (the card cannot grow with it),
       // and give the text its own opaque backing sized to the text itself, so whatever the
       // final height, the title is always drawn on a dark surface rather than on artwork.
-      Text(item.title)
+      VStack(alignment: .leading, spacing: .dsSpaceXXS) {
+        if let edition = TitleEdition.split(item.title).edition {
+          EditionBadge(edition: edition)
+        }
+        Text(TitleEdition.split(item.title).title)
+          .lineLimit(2)
+      }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.white)
-        .lineLimit(2)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, .dsSpaceSM)
         .padding(.vertical, .dsSpaceXS)

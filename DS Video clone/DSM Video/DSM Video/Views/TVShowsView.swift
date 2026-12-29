@@ -448,7 +448,10 @@ private struct TVShowPosterCell: View {
     } footer: {
       // Title + season label
       VStack(alignment: .leading, spacing: .dsSpaceXS) {
-        Text(show.title)
+        if let edition = TitleEdition.split(show.title).edition {
+          EditionBadge(edition: edition)
+        }
+        Text(TitleEdition.split(show.title).title)
           .font(.subheadline.weight(.medium))
           .foregroundStyle(.white)
           .lineLimit(2)

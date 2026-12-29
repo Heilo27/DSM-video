@@ -319,6 +319,7 @@ func findShowTMDbID(ctx context.Context, client *metadata.TMDbClient, name strin
 	if year.Valid {
 		y = int(year.Int64)
 	}
+	name, _ = metadata.SplitEdition(name)
 	results, err := client.SearchTV(ctx, name, y)
 	if err != nil {
 		return 0, err

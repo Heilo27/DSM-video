@@ -3236,11 +3236,17 @@
           allEpisodes.push(ep);
         }
       }
-      const idx = allEpisodes.findIndex(ep => ep.id === currentId);
-      if (idx >= 0 && idx < allEpisodes.length - 1) {
-        return allEpisodes[idx + 1];
-      }
-      return null;
+      const current = allEpisodes.find(ep => ep.id === currentId);
+      if (!current) return null;
+      const isEdit = ep => / \(TV Edit\)$/.test(ep.title || '');
+      const sameNumber = (a, b) => a.seasonNumber === b.seasonNumber && a.episodeNumber === b.episodeNumber;
+      const following = allEpisodes.slice(allEpisodes.indexOf(current) + 1)
+        .find(ep => !sameNumber(ep, current) || ep.episodeNumber == null);
+      if (!following) return null;
+      const versions = following.episodeNumber == null
+        ? [following] : allEpisodes.filter(ep => sameNumber(ep, following));
+      const matching = versions.find(ep => isEdit(ep) === isEdit(current));
+      return matching || (isEdit(current) ? null : versions[0]);
     }
 
     async function playNextEpisode() {

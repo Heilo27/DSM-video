@@ -660,6 +660,22 @@ design-spec B3 §5.)* Identity is the server's id: the client applies no second 
 share title, year and runtime (two files of one film) are each a tile. The same id twice is one tile.
 **FR-083 [STATED]** — TV content is organised as show → season → episode, with seasons and episodes
 matching what the server reports.
+**FR-322 [STATED, Ryan, 2026-12-28]** — *A TV Edit stands beside the original.* A file is a TV Edit when its name, or
+the name of a folder that holds it, contains "TV Edit" ("Air TV Edit (2023).mp4", "Fargo TV Edit/Season 1/..."). It
+is a title of its own: it has its own place in the lists, directly after the original by name, and its own watch
+position, watchlist entry and download. It has the same description, artwork, cast, year and age rating as the
+original. When the original is in the library, the TV Edit copies its details, also a match that a person corrected; a
+correction to one version is applied to the other. When there is no original, the server looks the title up without
+the words "TV Edit". The name always ends in "(TV Edit)", so search, the web player, Siri and older apps show which
+version it is. On iPhone, iPad and Apple TV the poster shows a "TV Edit" badge. The age rating is not lowered for a
+TV Edit.
+A show folder that is named "TV Edit" is a separate show beside the original. A TV Edit file in the folder of the
+original show is listed after the original episode. Autoplay and Next Episode stay in one version: a TV Edit is
+never followed by an original episode, and an original is followed by a TV Edit only when no original of that
+episode exists. Resume follows the version that was watched last. More Like This does not offer the other version of
+the same title. *Derivation:* Ryan, 2026-12-28: "show the version of the movie or show with something showing it's
+the TV edit, and allowing it to sit side by side with the original and share the metadata." Extends FR-011, FR-068,
+FR-083 and FR-151.
 **FR-084 [INFERRED]** — A show whose episodes are split across multiple folders/paths on the NAS
 appears exactly once, with its episodes merged. On a restricted profile the merge is decided from the episodes that profile can
 see, in the show list and the show's seasons and episodes alike, so the detail lists the episodes the

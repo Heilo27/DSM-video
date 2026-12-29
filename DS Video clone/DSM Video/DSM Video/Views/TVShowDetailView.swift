@@ -98,10 +98,11 @@ enum ShowResumeResolver {
     }
 
     let flat = results.flatMap { entry in
-      entry.episodes.enumerated().map { (season: entry.season, episodes: entry.episodes, idx: $0.offset) }
+      entry.episodes.indices.map { (season: entry.season, episodes: entry.episodes, idx: $0) }
     }
-    if let pick = PlaybackProgress.showResumePick(progress: flat.map { $0.episodes[$0.idx].progress }) {
-      let at = flat[pick.index]
+    let track = EpisodeVersions.oneVersionOfEach(flat.map { $0.episodes[$0.idx] }).map { flat[$0] }
+    if let pick = PlaybackProgress.showResumePick(progress: track.map { $0.episodes[$0.idx].progress }) {
+      let at = track[pick.index]
       return target(at.season, at.episodes, at.idx, pick.isResume)
     }
     if let first = results.first(where: { !$0.episodes.isEmpty }) {
@@ -676,7 +677,7 @@ private struct TVShowEpisodeCard: View {
     VStack(alignment: .leading, spacing: 0) {
       art
       VStack(alignment: .leading, spacing: 6) {
-        Text(episode.title)
+        Text(TitleEdition.split(episode.title).title)
           .font(.dsTVLabel)
           .foregroundStyle(focused ? DSTVFocusLook.ink : Color.dsTextPrimary)
           .lineLimit(1)
@@ -716,6 +717,7 @@ private struct TVShowEpisodeCard: View {
             .padding(.dsSpaceSM)
         }
       }
+      .editionBadge(for: episode.title, alignment: .bottomLeading)
       .overlay(alignment: .bottom) {
         if case .bar(let fraction) = indicator {
           Rectangle()
@@ -774,20 +776,22 @@ private struct TVEpisodeDetailView: View {
     return currentEpisodes[min(currentIndex, currentEpisodes.count - 1)]
   }
 
-  private var hasNextInSeason: Bool { currentIndex + 1 < currentEpisodes.count }
+  private var next: EpisodeVersions.Next { EpisodeVersions.next(after: currentIndex, in: currentEpisodes) }
+  private var hasNextInSeason: Bool { if case .episode = next { true } else { false } }
+  private var nextSeasonStart: Int? { EpisodeVersions.first(in: nextSeasonEpisodes, sameVersionAs: current) }
   private var isAtSeasonBoundary: Bool {
     !currentEpisodes.isEmpty
-      && currentIndex == currentEpisodes.count - 1
+      && next == .seasonEnd
       && currentSeasonIndex + 1 < allSeasons.count
   }
   private var isLastOfSeason: Bool {
     !currentEpisodes.isEmpty
-      && currentIndex == currentEpisodes.count - 1
+      && next == .seasonEnd
       && currentSeasonIndex + 1 >= allSeasons.count
   }
   private var nextEpisode: ItemSummary? {
-    if hasNextInSeason { return currentEpisodes[currentIndex + 1] }
-    if isAtSeasonBoundary, let first = nextSeasonEpisodes.first { return first }
+    if case .episode(let index) = next { return currentEpisodes[index] }
+    if isAtSeasonBoundary, let start = nextSeasonStart { return nextSeasonEpisodes[start] }
     return nil
   }
 
@@ -846,15 +850,15 @@ private struct TVEpisodeDetailView: View {
     // when pendingAdvance is held during a StillWatching prompt and the user confirms
     // after the fetch state may have changed.
     let advance = {
-      if self.hasNextInSeason {
-        self.currentIndex += 1
+      if case .episode(let index) = self.next {
+        self.currentIndex = index
         self.autoPlayCurrent = true
       } else if self.isAtSeasonBoundary {
-        if !self.nextSeasonEpisodes.isEmpty {
+        if let start = self.nextSeasonStart {
           self.currentEpisodes = self.nextSeasonEpisodes
           self.nextSeasonEpisodes = []
           self.currentSeasonIndex += 1
-          self.currentIndex = 0
+          self.currentIndex = start
           self.autoPlayCurrent = true
         } else {
           // TASK-690: nextSeasonEpisodes empty at advance time — retry fetch.
@@ -862,11 +866,11 @@ private struct TVEpisodeDetailView: View {
           // empty, which means the advance is a no-op rather than a blank screen.
           Task { @MainActor in
             await self.fetchNextSeason()
-            if !self.nextSeasonEpisodes.isEmpty {
+            if let start = self.nextSeasonStart {
               self.currentEpisodes = self.nextSeasonEpisodes
               self.nextSeasonEpisodes = []
               self.currentSeasonIndex += 1
-              self.currentIndex = 0
+              self.currentIndex = start
               self.autoPlayCurrent = true
             }
             // If still empty after retry, silently stay on current episode — the
@@ -1804,24 +1808,26 @@ private struct EpisodeDetailView: View {
   }
 
   // True if there is a same-season next episode
-  private var hasNextInSeason: Bool { currentEpisodes.count > 0 && currentIndex + 1 < currentEpisodes.count }
+  private var next: EpisodeVersions.Next { EpisodeVersions.next(after: currentIndex, in: currentEpisodes) }
+  private var hasNextInSeason: Bool { if case .episode = next { true } else { false } }
+  private var nextSeasonStart: Int? { EpisodeVersions.first(in: nextSeasonEpisodes, sameVersionAs: current) }
   // True if we're on the last episode of this season AND there is a subsequent season
   private var isAtSeasonBoundary: Bool {
     !currentEpisodes.isEmpty
-      && currentIndex == currentEpisodes.count - 1
+      && next == .seasonEnd
       && currentSeasonIndex + 1 < allSeasons.count
   }
   // True if this is the last episode with no further seasons to cross into
   private var isLastOfSeason: Bool {
     !currentEpisodes.isEmpty
-      && currentIndex == currentEpisodes.count - 1
+      && next == .seasonEnd
       && currentSeasonIndex + 1 >= allSeasons.count
   }
 
   // The next episode: same-season takes priority, then first of next season
   private var nextEpisode: ItemSummary? {
-    if hasNextInSeason { return currentEpisodes[currentIndex + 1] }
-    if isAtSeasonBoundary, let first = nextSeasonEpisodes.first { return first }
+    if case .episode(let index) = next { return currentEpisodes[index] }
+    if isAtSeasonBoundary, let start = nextSeasonStart { return nextSeasonEpisodes[start] }
     return nil
   }
 
@@ -1833,17 +1839,15 @@ private struct EpisodeDetailView: View {
         autoPlay: autoPlayCurrent,
         nextEpisode: nextEpisode,
         onNextEpisode: nextEpisode != nil ? {
-          if hasNextInSeason {
-            // Same season — simple index bump
-            currentIndex += 1
+          if case .episode(let index) = next {
+            currentIndex = index
             autoPlayCurrent = true
-          } else if isAtSeasonBoundary, !nextSeasonEpisodes.isEmpty {
-            // FIX-2: Cross-season — swap episodes list to next season, reset index.
+          } else if isAtSeasonBoundary, let start = nextSeasonStart {
             // The .id(current.id) modifier forces ItemDetailView to fully recreate.
             currentEpisodes = nextSeasonEpisodes
             nextSeasonEpisodes = []
             currentSeasonIndex += 1
-            currentIndex = 0
+            currentIndex = start
             autoPlayCurrent = true
           }
         } : nil,

@@ -39,6 +39,7 @@ CREATE TABLE items(
   rating REAL, poster_path TEXT, backdrop_path TEXT, overview TEXT, genres TEXT,
   director TEXT, show_name TEXT, season_number INT, episode_number INT,
   change_seq INT, show_folder_id TEXT, tmdb_id INT,
+  edition TEXT NOT NULL DEFAULT '',
   content_rating TEXT); -- FRD-002 FR-240, as in production
 ` + profilesSchemaSQL + profilesDataTablesSQL // production profiles/progress/watchlist DDL
 

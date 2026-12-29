@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strings"
 
+	"dsvideo/backend/internal/metadata"
+
 	"github.com/go-chi/chi/v5"
 )
 
@@ -121,9 +123,10 @@ func (s *Server) handleItemSimilar(w http.ResponseWriter, r *http.Request) {
 
 	var seedType, seedPath string
 	var seedYear sql.NullInt64
+	var seedTMDbID int64
 	var seedGenres, seedShow, seedRating sql.NullString
-	err := s.db.QueryRow(`SELECT type, year, genres, show_name, path, content_rating FROM items WHERE id = ?`, id).
-		Scan(&seedType, &seedYear, &seedGenres, &seedShow, &seedPath, &seedRating)
+	err := s.db.QueryRow(`SELECT type, year, genres, show_name, path, content_rating, COALESCE(tmdb_id, 0) FROM items WHERE id = ?`, id).
+		Scan(&seedType, &seedYear, &seedGenres, &seedShow, &seedPath, &seedRating, &seedTMDbID)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
@@ -153,7 +156,7 @@ func (s *Server) handleItemSimilar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cands, err := s.similarCandidates(v, id, seed, seedCols)
+	cands, err := s.similarCandidates(v, id, seedTMDbID, seed, seedCols)
 	if err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
 		return
@@ -206,7 +209,7 @@ func (s *Server) seedCollections(itemID string) ([]collectionDef, error) {
 // similarCandidates loads titles sharing a genre with the seed or a collection the seed is
 // in. The ceiling goes through v.andVisibleFrag, the one helper every list endpoint uses
 // (FR-250); the seed itself is excluded.
-func (s *Server) similarCandidates(v viewer, seedID string, seed similarity, seedCols []collectionDef) ([]similarCandidate, error) {
+func (s *Server) similarCandidates(v viewer, seedID string, seedTMDbID int64, seed similarity, seedCols []collectionDef) ([]similarCandidate, error) {
 	var colExprs []string
 	var colArgs []any
 	for _, d := range seedCols {
@@ -240,7 +243,7 @@ func (s *Server) similarCandidates(v viewer, seedID string, seed similarity, see
 	// Placeholder order follows the SQL text: select-list collection args, the progress join,
 	// the seed id, then the WHERE.
 	args := append([]any{}, colArgs...)
-	args = append(args, v.ProfileID, seedID)
+	args = append(args, v.ProfileID, seedID, seed.show, seedTMDbID)
 	args = append(args, whereArgs...)
 	args = append(args, similarCandidateCap)
 
@@ -251,7 +254,7 @@ func (s *Server) similarCandidates(v viewer, seedID string, seed similarity, see
 		       i.show_folder_id, i.content_rating, i.genres, i.path`+selectCols+`
 		FROM items i
 		LEFT JOIN progress p ON p.item_id = i.id AND p.profile_id = ?
-		WHERE i.id != ? AND (`+strings.Join(anyOf, " OR ")+`)`+visFrag+`
+		WHERE i.id != ? AND (? OR i.type = 'episode' OR COALESCE(i.tmdb_id, 0) = 0 OR i.tmdb_id != ?) AND (`+strings.Join(anyOf, " OR ")+`)`+visFrag+`
 		ORDER BY i.season_number ASC, i.path ASC
 		LIMIT ?`, args...)
 	if err != nil {
@@ -316,7 +319,7 @@ func (s *Server) rankSimilar(seed similarity, seedType, seedPath string, seedSho
 
 		if c.row.Type == "episode" && seedType == "episode" {
 			// Never offer the show being watched as similar to itself.
-			if seedKey != "" && g.Key == seedKey {
+			if seedKey != "" && sameShowKey(g.Key, seedKey) {
 				continue
 			}
 			if seedKey == "" && seedShow.Valid && seedShow.String != "" && c.row.ShowName == seedShow {
@@ -386,4 +389,10 @@ func entryTitle(e *similarEntry) string {
 		return e.display
 	}
 	return e.rep.Title
+}
+
+func sameShowKey(a, b string) bool {
+	a, _ = metadata.SplitEdition(a)
+	b, _ = metadata.SplitEdition(b)
+	return a == b
 }

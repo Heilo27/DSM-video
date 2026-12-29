@@ -673,6 +673,7 @@ type ParsedFilename struct {
 	Season  int
 	Episode int
 	IsTV    bool
+	Edition string
 }
 
 // ParseFilename extracts title, year, and episode info from a filename.
@@ -722,6 +723,7 @@ func ParseFilename(filename string) ParsedFilename {
 	// "Show - S01 E01" correctly and leaves "X-Men" and "Spider-Man" intact.
 	name = strings.ReplaceAll(name, ".", " ")
 	name = strings.ReplaceAll(name, "_", " ")
+	name, result.Edition = SplitEdition(name)
 	name = delimiterHyphen.ReplaceAllString(name, " ")
 	// Collapse immediately: every downstream index-based slice below assumes single
 	// spacing, and without this the runs survive into the stored title.

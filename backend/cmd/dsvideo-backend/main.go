@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -26,6 +27,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1494,6 +1496,7 @@ CREATE TABLE IF NOT EXISTS watchlist (
 		// on every pass and were re-probed forever: a small, permanent version of the very
 		// bug the cache exists to prevent. An explicit marker cannot be ambiguous.
 		{"probed_at", "ALTER TABLE items ADD COLUMN probed_at TEXT"},
+		{"edition", "ALTER TABLE items ADD COLUMN edition TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, m := range migrations {
 		var exists bool
@@ -3488,7 +3491,7 @@ func (s *Server) handleShowDetail(w http.ResponseWriter, r *http.Request) {
 		SELECT id, title, season_number, episode_number, episode_title, duration_seconds, poster_path, content_rating
 		FROM items
 		WHERE `+matchWhere+` AND library_id = 'lib_tv'
-		ORDER BY COALESCE(season_number, 0), COALESCE(episode_number, 0)`,
+		ORDER BY COALESCE(season_number, 0), COALESCE(episode_number, 0), edition, path`,
 		matchArgs...)
 	if err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
@@ -5627,8 +5630,8 @@ func forwardedClientIP(r *http.Request) string {
 // already survived once — and the test written to guard it was blind to the half of the
 // statement most likely to cause it. Sharing the constant means the test now exercises the
 // real statement, and a new column that forgets its WHERE clause fails the test loudly.
-const itemUpsertSQL = `INSERT INTO items(id, library_id, type, title, year, path, duration_seconds, added_at, updated_at, video_codec, video_codec_tag, audio_codec, container, needs_transcode, change_seq, show_folder_id, video_width, video_height, audio_channels, size_bytes, probed_at)
-				 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+const itemUpsertSQL = `INSERT INTO items(id, library_id, type, title, year, path, duration_seconds, added_at, updated_at, video_codec, video_codec_tag, audio_codec, container, needs_transcode, change_seq, show_folder_id, video_width, video_height, audio_channels, size_bytes, probed_at, edition)
+				 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 				 ON CONFLICT(id) DO UPDATE SET
 				   library_id=excluded.library_id,
 				   type=excluded.type,
@@ -5641,7 +5644,7 @@ const itemUpsertSQL = `INSERT INTO items(id, library_id, type, title, year, path
 				   container=COALESCE(excluded.container, items.container),
 				   needs_transcode=COALESCE(excluded.needs_transcode, items.needs_transcode),
 				   duration_seconds=COALESCE(excluded.duration_seconds, items.duration_seconds),
-				   title=CASE WHEN items.tmdb_id IS NULL THEN excluded.title ELSE items.title END,
+				   title=CASE WHEN items.tmdb_id IS NULL OR items.edition IS NOT excluded.edition THEN excluded.title ELSE items.title END,
 				   year=CASE WHEN items.tmdb_id IS NULL THEN excluded.year ELSE items.year END,
 				   show_folder_id=COALESCE(excluded.show_folder_id, items.show_folder_id),
 				   video_width=COALESCE(excluded.video_width, items.video_width),
@@ -5649,8 +5652,11 @@ const itemUpsertSQL = `INSERT INTO items(id, library_id, type, title, year, path
 				   audio_channels=COALESCE(excluded.audio_channels, items.audio_channels),
 				   size_bytes=COALESCE(excluded.size_bytes, items.size_bytes),
 				   probed_at=COALESCE(excluded.probed_at, items.probed_at),
+				   metadata_fetched_at=CASE WHEN items.edition IS NOT excluded.edition THEN NULL ELSE items.metadata_fetched_at END,
+				   edition=excluded.edition,
 				   change_seq=excluded.change_seq
-				 WHERE items.library_id IS NOT excluded.library_id
+				 WHERE items.edition IS NOT excluded.edition
+				    OR items.library_id IS NOT excluded.library_id
 				    OR items.type IS NOT excluded.type
 				    OR items.path IS NOT excluded.path
 				    OR items.added_at IS NOT excluded.added_at
@@ -7879,6 +7885,7 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 		// Probe results already stored for this row. When the file's identity is
 		// unchanged, these are reused verbatim instead of re-probing.
 		probed         bool
+		edition        string
 		videoCodec     sql.NullString
 		videoCodecTag  sql.NullString
 		audioCodec     sql.NullString
@@ -7901,7 +7908,7 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 		`SELECT id, metadata_fetched_at IS NOT NULL,
 		        video_codec, audio_codec, container, needs_transcode, duration_seconds,
 		        video_width, video_height, audio_channels, size_bytes, added_at,
-		        probed_at
+		        probed_at, edition
 		 FROM items WHERE library_id = ?`, libraryID)
 	if err == nil {
 		for rows.Next() {
@@ -7911,7 +7918,7 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 			if rows.Scan(&id, &fetched,
 				&st.videoCodec, &st.audioCodec, &st.container, &st.needsTranscode,
 				&st.duration, &st.videoWidth, &st.videoHeight, &st.audioChannels,
-				&st.sizeBytes, &st.mtime, &st.probedAt) == nil {
+				&st.sizeBytes, &st.mtime, &st.probedAt, &st.edition) == nil {
 				st.metadataFetched = fetched
 				// probed_at is the SOLE authority. No fallback heuristic.
 				//
@@ -7994,7 +8001,7 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 				itemUpsertSQL,
 				row.id, row.libraryID, row.typ, row.title, row.year, row.path, row.duration, row.addedAt, now,
 				row.videoCodec, row.videoCodecTag, row.audioCodec, row.container, row.needsTranscode, seq, row.showFolderID,
-				row.videoWidth, row.videoHeight, row.audioChannels, row.sizeBytes, row.probedAt,
+				row.videoWidth, row.videoHeight, row.audioChannels, row.sizeBytes, row.probedAt, row.parsed.Edition,
 			)
 			if err != nil {
 				log.Printf("scan: upsert failed for %s: %v", row.path, err)
@@ -8010,7 +8017,7 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 				maxSeq = seq
 			}
 			st := existing[row.id]
-			if tmdbClient != nil && !st.metadataFetched && row.typ != "homeVideo" {
+			if tmdbClient != nil && (!st.metadataFetched || st.edition != row.parsed.Edition) && row.typ != "homeVideo" {
 				metaPending = append(metaPending, metaPendingItem{id: row.id, parsed: row.parsed, typ: row.typ})
 			}
 		}
@@ -8107,10 +8114,13 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 		}
 
 		parsed := metadata.ParseFilename(d.Name())
+		edition := editionOfFile(path, root)
+		parsed.Edition = edition.Item
 		title := parsed.Title
 		if title == "" {
 			title = titleFromFilename(d.Name())
 		}
+		title = edition.title(title)
 
 		var videoCodec, videoCodecTag, audioCodec, container sql.NullString
 		var duration sql.NullInt64
@@ -8373,6 +8383,9 @@ func (s *Server) scanLibraryWithClient(ctx context.Context, libraryID, kind, roo
 	// Use a bounded worker pool (10 workers) to avoid spawning one goroutine per item.
 	if len(metaPending) > 0 {
 		const numWorkers = 10
+		slices.SortStableFunc(metaPending, func(a, b metaPendingItem) int {
+			return strings.Compare(a.parsed.Edition, b.parsed.Edition)
+		})
 		work := make(chan metaPendingItem, len(metaPending))
 		for _, item := range metaPending {
 			work <- item
@@ -8419,7 +8432,7 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 	}
 
 	// Deduplicate: if another goroutine is already fetching this title, skip.
-	key := fmt.Sprintf("%s|%d|%d|%d", strings.ToLower(parsed.Title), parsed.Year, parsed.Season, parsed.Episode)
+	key := fmt.Sprintf("%s|%d|%d|%d|%s", strings.ToLower(parsed.Title), parsed.Year, parsed.Season, parsed.Episode, parsed.Edition)
 	s.metaMu.Lock()
 	if s.metaInFlight[key] {
 		s.metaMu.Unlock()
@@ -8433,6 +8446,17 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 		s.metaMu.Unlock()
 	}()
 
+	if copied, err := s.copyMetadataFromOriginal(ctx, itemID); err != nil {
+		log.Printf("metadata: %s: %v", itemID, err)
+	} else if copied {
+		return
+	}
+	edition, err := s.editionOfItem(ctx, itemID)
+	if err != nil {
+		log.Printf("metadata: edition of %s: %v", itemID, err)
+		return
+	}
+
 	// Rate-limit: acquire slot before calling TMDb.
 	s.metaSemaphore <- struct{}{}
 	defer func() { <-s.metaSemaphore }()
@@ -8441,7 +8465,6 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 	defer cancel()
 
 	var meta *metadata.VideoMetadata
-	var err error
 
 	if itemType == "episode" || parsed.IsTV {
 		// Pass the containing folder name as a fallback query. The scanner parses only the
@@ -8458,6 +8481,7 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 			// Drop a leading ordering prefix ("01. ", "03 - ") that sorts folders on disk
 			// but is not part of the show's name.
 			folderName = folderOrderPrefix.ReplaceAllString(folderName, "")
+			folderName, _ = metadata.SplitEdition(folderName)
 		}
 		meta, err = tmdbClient.FetchTVMetadataWithFallback(ctx, parsed.Title, folderName, parsed.Season, parsed.Episode)
 	} else {
@@ -8475,6 +8499,10 @@ func (s *Server) fetchAndStoreMetadataWithClient(ctx context.Context, itemID str
 	if meta == nil {
 		return
 	}
+
+	meta.Title = edition.title(meta.Title)
+	meta.ShowName = edition.showName(meta.ShowName)
+	meta.EpisodeTitle = edition.episodeTitle(meta.EpisodeTitle)
 
 	// Store metadata in database
 	genres := strings.Join(meta.Genres, ",")
@@ -8623,6 +8651,7 @@ func (s *Server) handleItemTMDbSearch(w http.ResponseWriter, r *http.Request) {
 	if q == "" {
 		q = title
 	}
+	q, _ = metadata.SplitEdition(q)
 	yearStr := r.URL.Query().Get("year")
 	year := 0
 	if yearStr != "" {
@@ -8766,6 +8795,15 @@ func (s *Server) handleItemTMDbFix(w http.ResponseWriter, r *http.Request) {
 	// backfill). Without it devices kept the old rating, and so the old age gate, until
 	// some unrelated change happened to touch the row (TASK-934).
 	var fixSeq int64
+	edition, err := s.editionOfItem(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
+		return
+	}
 
 	if body.Type == "tv" {
 		details, err := client.GetTVDetails(ctx, body.TMDbID)
@@ -8813,7 +8851,7 @@ func (s *Server) handleItemTMDbFix(w http.ResponseWriter, r *http.Request) {
 				metadata_fetched_at = ?,
 				change_seq = ?
 			WHERE id = ?`,
-			details.ID, details.Name, details.OriginalName, details.Overview,
+			details.ID, edition.title(details.Name), details.OriginalName, details.Overview,
 			yr, details.PosterPath, details.BackdropPath, details.VoteAverage,
 			genres, cast, nullableString(details.USContentRating()), now, now, seq, id,
 		)
@@ -8890,7 +8928,7 @@ func (s *Server) handleItemTMDbFix(w http.ResponseWriter, r *http.Request) {
 				metadata_fetched_at = ?,
 				change_seq = ?
 			WHERE id = ?`,
-			details.ID, details.IMDbID, details.Title, details.OriginalTitle, details.Overview,
+			details.ID, details.IMDbID, edition.title(details.Title), details.OriginalTitle, details.Overview,
 			yr, details.PosterPath, details.BackdropPath, details.VoteAverage,
 			genres, director, cast, nullableInt(details.Runtime*60),
 			nullableString(details.USCertification()), now, now, seq, id,
@@ -8914,6 +8952,9 @@ func (s *Server) handleItemTMDbFix(w http.ResponseWriter, r *http.Request) {
 
 	// Published only after the commit — see publishItemSeq.
 	s.publishItemSeq(fixSeq)
+	if err := s.shareMetadataWithOtherVersions(ctx, id); err != nil {
+		log.Printf("tmdb-fix: share metadata of %s: %v", id, err)
+	}
 	// The rating may have moved past a kids' ceiling; the Just Added rail must not keep
 	// serving the title from its cache (FR-250).
 	s.justAdded.invalidate()
@@ -8971,6 +9012,7 @@ func (s *Server) handleTVShowTMDbSearch(w http.ResponseWriter, r *http.Request) 
 	if q == "" {
 		q = showID
 	}
+	q, _ = metadata.SplitEdition(q)
 
 	type candidate struct {
 		TMDbID     int    `json:"tmdbId"`
@@ -9041,8 +9083,6 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_show_id")
 		return
 	}
-	// Escape SQL LIKE wildcards so a showID containing '%' or '_' doesn't match unintended rows.
-	escapedShowID := escapeLike(showID)
 
 	var body struct {
 		TMDbID int `json:"tmdbId"`
@@ -9076,7 +9116,13 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 	showRating := nullableString(showExtras.ContentRating)
 
 	tvRoot := filepath.Clean(s.cfg.TVPath) + "/"
-	folderPrefix := tvRoot + escapedShowID + "/"
+	folders, err := s.showFoldersOfAllVersions(ctx, showID)
+	if err != nil {
+		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
+		return
+	}
+	folderWhere, folderArgs := showFolderWhere(folders, tvRoot)
+	libraryRoot := configuredLibraryRoot(s.cfg, "lib_tv")
 
 	// Update all episodes in a transaction, bumping change_seq on each row so
 	// the delta sync delivers the new metadata (and new image cache-buster) to clients.
@@ -9088,16 +9134,18 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 	defer tx.Close() // TASK-941: rolls back on every early return and panic; Commit failure releases the write lock
 
 	// Collect affected item IDs first.
-	idRows, err := tx.QueryContext(ctx, `SELECT id FROM items WHERE path LIKE ? ESCAPE '\' AND library_id = 'lib_tv'`, folderPrefix+"%")
+	idRows, err := tx.QueryContext(ctx, `SELECT id, path FROM items WHERE `+folderWhere+` AND library_id = 'lib_tv'`, folderArgs...)
 	if err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
 		return
 	}
 	var affectedIDs []string
+	showNames := map[string]string{}
 	for idRows.Next() {
-		var id string
-		if idRows.Scan(&id) == nil {
+		var id, path string
+		if idRows.Scan(&id, &path) == nil {
 			affectedIDs = append(affectedIDs, id)
+			showNames[id] = editionOfFile(path, libraryRoot).showName(details.Name)
 		}
 	}
 	idRows.Close()
@@ -9140,7 +9188,7 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 				metadata_fetched_at = ?,
 				change_seq = ?
 			WHERE id = ?`,
-			details.ID, details.Name, details.Overview,
+			details.ID, showNames[id], details.Overview,
 			yr, details.PosterPath, details.BackdropPath, details.VoteAverage,
 			genres, cast, showRating, now, now, seq, id,
 		); err != nil {
@@ -9157,9 +9205,11 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := storeShowOverview(ctx, tx.Tx, details.Name, yr, details.ID, details.Overview); err != nil {
-		writeFailure(w, r, http.StatusInternalServerError, "db_error", fmt.Errorf("tmdb-fix: store show overview for %s: %w", showID, err))
-		return
+	for _, name := range slices.Compact(slices.Sorted(maps.Values(showNames))) {
+		if err := storeShowOverview(ctx, tx.Tx, name, yr, details.ID, details.Overview); err != nil {
+			writeFailure(w, r, http.StatusInternalServerError, "db_error", fmt.Errorf("tmdb-fix: store show overview for %s: %w", showID, err))
+			return
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
@@ -9182,8 +9232,8 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 			episodeNumber sql.NullInt64
 		}
 		epRows, err := s.db.QueryContext(bgCtx,
-			`SELECT id, path, season_number, episode_number FROM items WHERE path LIKE ? ESCAPE '\' AND library_id = 'lib_tv'`,
-			folderPrefix+"%")
+			`SELECT id, path, season_number, episode_number FROM items WHERE `+folderWhere+` AND library_id = 'lib_tv'`,
+			folderArgs...)
 		if err != nil {
 			return
 		}
@@ -9226,7 +9276,7 @@ func (s *Server) handleTVShowTMDbFix(w http.ResponseWriter, r *http.Request) {
 						poster_path = COALESCE(NULLIF(?, ''), poster_path),
 						change_seq = ?
 					WHERE id = ?`,
-					epDetails.Name, epDetails.EpisodeNumber, epDetails.SeasonNumber,
+					editionOfFile(ep.path, libraryRoot).episodeTitle(epDetails.Name), epDetails.EpisodeNumber, epDetails.SeasonNumber,
 					epDetails.StillPath, seq, ep.id,
 				)
 				return err
@@ -9908,9 +9958,9 @@ func (s *Server) handleTVShowEpisodes(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(`
 		SELECT id, type, title, episode_title, year, duration_seconds, added_at, rating,
 		       poster_path, backdrop_path, season_number, episode_number, content_rating,
-		       show_name, show_folder_id
+		       show_name, show_folder_id, edition
 		FROM items WHERE `+where+`
-		ORDER BY COALESCE(season_number, 1), COALESCE(episode_number, 0)`,
+		ORDER BY COALESCE(season_number, 1), COALESCE(episode_number, 0), edition, path`,
 		args...)
 	if err != nil {
 		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
@@ -9924,13 +9974,14 @@ func (s *Server) handleTVShowEpisodes(w http.ResponseWriter, r *http.Request) {
 	type episodeRow struct {
 		itemSummaryRow
 		episodeTitle sql.NullString
+		edition      string
 	}
 	var rawRows []episodeRow
 	for rows.Next() {
 		var er episodeRow
 		if err := rows.Scan(&er.ID, &er.Type, &er.Title, &er.episodeTitle, &er.Year, &er.Duration, &er.AddedAt, &er.Rating,
 			&er.PosterPath, &er.BackdropPath, &er.SeasonNumber, &er.EpisodeNumber, &er.ContentRating,
-			&er.ShowName, &er.ShowFolderID); err != nil {
+			&er.ShowName, &er.ShowFolderID, &er.edition); err != nil {
 			rows.Close()
 			writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
 			return
@@ -9980,11 +10031,15 @@ func (s *Server) handleTVShowEpisodes(w http.ResponseWriter, r *http.Request) {
 
 	// Deduplicate by (season, episode) — multiple files for the same episode
 	// (e.g. different formats) produce duplicate rows; keep the first seen.
-	seenEpisode := map[[2]int64]bool{}
+	type episodeVersion struct {
+		season, episode int64
+		edition         string
+	}
+	seenEpisode := map[episodeVersion]bool{}
 	items := make([]map[string]any, 0, len(rawRows))
 	for _, er := range rawRows {
 		if er.SeasonNumber.Valid && er.EpisodeNumber.Valid {
-			key := [2]int64{er.SeasonNumber.Int64, er.EpisodeNumber.Int64}
+			key := episodeVersion{er.SeasonNumber.Int64, er.EpisodeNumber.Int64, er.edition}
 			if seenEpisode[key] {
 				continue
 			}

@@ -76,6 +76,7 @@ struct EpisodeThumbnail: View {
           .background(Capsule().fill(Color.black.opacity(0.8)))
           .padding(6)
       }
+      .editionBadge(for: episode.title, alignment: .bottomLeading)
       .overlay(alignment: .bottom) {
         if case .bar(let fraction) = indicator {
           Rectangle()

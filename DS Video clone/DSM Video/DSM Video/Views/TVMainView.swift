@@ -860,9 +860,10 @@ private struct TVShowPortraitCard: View {
         .frame(width: cardWidth, height: cardHeight)
       }
       .frame(width: cardWidth, height: cardHeight)
+      .editionBadge(for: show.title)
 
       VStack(alignment: .leading, spacing: .dsSpaceXXS) {
-        Text(show.title)
+        Text(TitleEdition.split(show.title).title)
           .font(.dsTVCaptionEmphasis)
           .foregroundStyle(.white)
           .lineLimit(2)
@@ -984,10 +985,11 @@ private struct TVLandscapeCard: View {
         }
       }
       .frame(width: cardWidth, height: cardHeight)
+      .editionBadge(for: item.title)
 
       // Title + year below card
       VStack(alignment: .leading, spacing: .dsSpaceXXS) {
-        Text(item.title)
+        Text(TitleEdition.split(item.title).title)
           .font(.dsTVCaptionEmphasis)
           .foregroundStyle(.white)
           // TASK-802: allow a second line + slight scale so long titles don't silently truncate.
@@ -1088,9 +1090,10 @@ private struct TVPortraitCard: View {
         }
       }
       .frame(width: cardWidth, height: cardHeight)
+      .editionBadge(for: item.title)
 
       VStack(alignment: .leading, spacing: .dsSpaceXXS) {
-        Text(item.title)
+        Text(TitleEdition.split(item.title).title)
           .font(.dsTVCaptionEmphasis)
           .foregroundStyle(.white)
           .lineLimit(2)

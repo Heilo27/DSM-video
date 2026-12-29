@@ -26,7 +26,8 @@ CREATE TABLE items(
   video_codec TEXT, video_codec_tag TEXT, audio_codec TEXT, container TEXT,
   needs_transcode BOOL, change_seq INT, show_folder_id TEXT,
   video_width INT, video_height INT, audio_channels INT,
-  size_bytes INT, probed_at TEXT, tmdb_id INT);
+  size_bytes INT, probed_at TEXT, tmdb_id INT, metadata_fetched_at TEXT,
+  edition TEXT NOT NULL DEFAULT '');
 CREATE TABLE sync_state(key TEXT PRIMARY KEY, value INT);
 CREATE TABLE deleted_items(item_id TEXT NOT NULL, change_seq INTEGER NOT NULL, deleted_at TEXT NOT NULL);
 INSERT INTO sync_state VALUES('item_seq', 0);
@@ -63,7 +64,7 @@ func scanOnce(t *testing.T, db *sql.DB, id, path, title string) {
 		id, "lib_movies", "video", title, 1995, path, nil, "2026-01-01", "now",
 		nil, nil, nil, nil, nil, // video_codec, video_codec_tag, audio_codec, container, needs_transcode
 		seq,
-		nil, nil, nil, nil, nil, nil) // show_folder_id, video_width, video_height, audio_channels, size_bytes, probed_at
+		nil, nil, nil, nil, nil, nil, "") // show_folder_id, video_width, video_height, audio_channels, size_bytes, probed_at
 	if err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
