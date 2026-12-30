@@ -765,7 +765,11 @@ lines per 30 seconds, and the next failure after that window opens first reports
 **FR-145 [DESIGN, 2026-09-15, TASK-920]** — *Suggested is decided by the server.* The Suggested rail
 offers titles that share a genre with what the viewer watched most recently, from one server request, and
 leaves out anything the viewer has already started. It never draws on another profile's history, and with
-no history it is simply absent rather than filled with guesses. *Derivation:* 0a117a4; DSVideoBackendAPI.md
+no history it is simply absent rather than filled with guesses. A show can lead to movies: a genre that only shows
+use ("Sci-Fi & Fantasy", "Action & Adventure", "War & Politics") also stands for its movie genres. When the last
+title watched gives no suggestion, the next genre and then the title watched before it are used, so the rail is
+absent only when none of the last 20 titles watched gives one (Ryan, 2026-12-29). Every Home rail comes to rest with
+a card at the left margin of the page. *Derivation:* 0a117a4; DSVideoBackendAPI.md
 `/suggested`; FRD-002 FR-250 for the profile ceiling.
 **FR-146 [DESIGN, 2026-09-16, TASK-920]** — *The Apple TV Top Shelf gets you back into what you were
 watching.* It shows Continue Watching, with resume bars, as widescreen artwork, and falls back to Just Added

@@ -113,12 +113,15 @@ struct CollectionsRail: View {
           .padding(.leading, 28)
           .focusSection()
           #else
-          .padding(.horizontal, .dsSpaceLG)
+          .scrollTargetLayout()
           #endif
         }
         #if os(tvOS)
         .padding(.leading, .dsSpaceXXXL)
         .padding(.trailing, .dsSpaceTitleSafe)
+        #else
+        .contentMargins(.horizontal, .dsSpaceLG, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
         #endif
       }
     case .noneYet:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strings"
 )
@@ -18,22 +19,30 @@ var broadGenres = map[string]bool{
 	"Drama": true, "Comedy": true, "Action": true, "Thriller": true, "Adventure": true,
 }
 
-// pickSuggestionGenre returns the most useful genre from a comma-separated TMDb list.
-func pickSuggestionGenre(csv string) string {
-	var fallback string
-	for _, g := range strings.Split(csv, ",") {
-		g = strings.TrimSpace(g)
-		if g == "" {
+var movieGenresOfTVGenre = map[string][]string{
+	"Sci-Fi & Fantasy":   {"Science Fiction", "Fantasy"},
+	"Action & Adventure": {"Action", "Adventure"},
+	"War & Politics":     {"War"},
+}
+
+const suggestionSeedLimit = 20
+
+func suggestionGenres(csv string) []string {
+	var specific, broad []string
+	for _, listed := range strings.Split(csv, ",") {
+		listed = strings.TrimSpace(listed)
+		if listed == "" {
 			continue
 		}
-		if fallback == "" {
-			fallback = g
-		}
-		if !broadGenres[g] {
-			return g
+		for _, genre := range append([]string{listed}, movieGenresOfTVGenre[listed]...) {
+			if broadGenres[genre] {
+				broad = append(broad, genre)
+			} else {
+				specific = append(specific, genre)
+			}
 		}
 	}
-	return fallback
+	return append(specific, broad...)
 }
 
 // handleSuggested returns titles sharing a genre with whatever this user watched most
@@ -73,31 +82,59 @@ func (s *Server) handleSuggested(w http.ResponseWriter, r *http.Request) {
 	}
 	vis, visArgs := v.andVisibleFrag("i.content_rating")
 
-	// The seed: the most recently watched item that actually has genres. Ordering by
-	// progress.updated_at is what makes this track real viewing — the same column the home
-	// rails sort on, and the reason it now carries the client's watch time rather than the
-	// server's receive time.
-	var seedGenres string
-	err := s.db.QueryRow(`
+	seeds, err := s.recentGenreLists(r.Context(), v.ProfileID, vis, visArgs)
+	if err != nil {
+		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
+		return
+	}
+	tried := map[string]bool{}
+	for _, seed := range seeds {
+		for _, genre := range suggestionGenres(seed) {
+			if tried[genre] {
+				continue
+			}
+			tried[genre] = true
+			items, err := s.suggestionsInGenre(r.Context(), genre, libraryID, v.ProfileID, vis, visArgs, limit)
+			if err != nil {
+				writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
+				return
+			}
+			if len(items) > 0 {
+				writeJSON(w, http.StatusOK, map[string]any{"genre": genre, "items": items})
+				return
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, empty)
+}
+
+func (s *Server) recentGenreLists(ctx context.Context, profileID, vis string, visArgs []any) ([]string, error) {
+	args := append([]any{profileID}, visArgs...)
+	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.genres
 		FROM progress p
 		JOIN items i ON i.id = p.item_id
 		WHERE p.profile_id = ? AND i.genres IS NOT NULL AND i.genres != ''`+vis+`
 		ORDER BY p.updated_at DESC
-		LIMIT 1`, append([]any{v.ProfileID}, visArgs...)...).Scan(&seedGenres)
+		LIMIT ?`, append(args, suggestionSeedLimit)...)
 	if err != nil {
-		// No progress at all is the ordinary first-run case, not an error: answer with an
-		// empty rail rather than a status the client has to special-case.
-		writeJSON(w, http.StatusOK, empty)
-		return
+		return nil, err
 	}
-
-	genre := pickSuggestionGenre(seedGenres)
-	if genre == "" {
-		writeJSON(w, http.StatusOK, empty)
-		return
+	defer rows.Close()
+	var lists []string
+	for rows.Next() {
+		var genres string
+		if err := rows.Scan(&genres); err != nil {
+			return nil, err
+		}
+		lists = append(lists, genres)
 	}
+	return lists, rows.Err()
+}
 
+func (s *Server) suggestionsInGenre(
+	ctx context.Context, genre, libraryID, profileID, vis string, visArgs []any, limit int,
+) ([]map[string]any, error) {
 	// LIKE with an escaped pattern, because genres is a comma-separated column rather than a
 	// join table. Matching ',Genre,' against a padded copy avoids the classic substring bug
 	// where "Action" also matches "Live Action".
@@ -109,14 +146,14 @@ func (s *Server) handleSuggested(w http.ResponseWriter, r *http.Request) {
 	}
 	// Never suggest something already being watched — that is Continue Watching's job.
 	where += " AND i.id NOT IN (SELECT item_id FROM progress WHERE profile_id = ?)"
-	args = append(args, v.ProfileID)
+	args = append(args, profileID)
 	where += vis
 	args = append(args, visArgs...)
 
 	// RANDOM() so the rail differs between launches instead of showing the same
 	// alphabetical head forever.
 	args = append(args, limit)
-	rows, err := s.db.Query(`
+	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id, i.type, i.title, i.year, i.duration_seconds, i.added_at, i.rating,
 		       i.poster_path, i.backdrop_path, i.show_name, i.season_number, i.episode_number,
 		       i.show_folder_id, i.content_rating
@@ -125,8 +162,7 @@ func (s *Server) handleSuggested(w http.ResponseWriter, r *http.Request) {
 		ORDER BY RANDOM()
 		LIMIT ?`, args...)
 	if err != nil {
-		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -137,15 +173,13 @@ func (s *Server) handleSuggested(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&row.ID, &row.Type, &row.Title, &row.Year, &row.Duration, &row.AddedAt, &row.Rating,
 			&row.PosterPath, &row.BackdropPath, &row.ShowName, &row.SeasonNumber, &row.EpisodeNumber,
 			&row.ShowFolderID, &row.ContentRating); err != nil {
-			writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
-			return
+			return nil, err
 		}
 		items = append(items, itemSummary(row))
 	}
 	if err := rows.Err(); err != nil {
-		writeFailure(w, r, http.StatusInternalServerError, "db_error", err)
-		return
+		return nil, err
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"genre": genre, "items": items})
+	return items, nil
 }

@@ -16,6 +16,71 @@ import (
 // that meant Aladdin at 68%, 1776 at 55% and A League of Their Own at 62% were all invisible
 // to it while it showed the two things actually finished.
 
+func pickSuggestionGenre(csv string) string {
+	if genres := suggestionGenres(csv); len(genres) > 0 {
+		return genres[0]
+	}
+	return ""
+}
+
+func suggestedFor(t *testing.T, s *Server) (string, []string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.handleSuggested(rec, authedReq(http.MethodGet, "/suggested?libraryId=lib_movies", "u1"))
+	var resp struct {
+		Genre string `json:"genre"`
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("status %d, decode: %v", rec.Code, err)
+	}
+	ids := make([]string, 0, len(resp.Items))
+	for _, item := range resp.Items {
+		ids = append(ids, item.ID)
+	}
+	return resp.Genre, ids
+}
+
+func addTitle(t *testing.T, s *Server, id, library, genres, watchedAt string) {
+	t.Helper()
+	if _, err := s.db.Exec(
+		`INSERT INTO items(id, library_id, type, title, genres, added_at, duration_seconds)
+		 VALUES(?, ?, 'movie', ?, ?, '2026-01-01T00:00:00Z', 6000)`, id, library, id, genres); err != nil {
+		t.Fatalf("insert %s: %v", id, err)
+	}
+	if watchedAt == "" {
+		return
+	}
+	if _, err := s.db.Exec(
+		`INSERT INTO progress(item_id, user_id, profile_id, position_seconds, duration_seconds, updated_at, write_seq)
+		 VALUES(?, 'u1', ?, 300, 6000, ?, 1)`, id, testOwnerProfileID("u1"), watchedAt); err != nil {
+		t.Fatalf("progress %s: %v", id, err)
+	}
+}
+
+func TestSuggestedMoviesAfterAShowUseTheMovieNameOfItsGenre(t *testing.T) {
+	s := singleConnServer(t, 0)
+	addTitle(t, s, "show", "lib_tv", "Sci-Fi & Fantasy,Action & Adventure", "2026-12-30T00:18:51Z")
+	addTitle(t, s, "wizard", "lib_movies", "Fantasy", "")
+	genre, ids := suggestedFor(t, s)
+	if genre != "Fantasy" || len(ids) != 1 || ids[0] != "wizard" {
+		t.Errorf("got %q %v, want Fantasy [wizard]", genre, ids)
+	}
+}
+
+func TestSuggestedUsesTheTitleBeforeWhenTheLastOneMatchesNothing(t *testing.T) {
+	s := singleConnServer(t, 0)
+	addTitle(t, s, "talk", "lib_tv", "Talk", "2026-12-30T00:18:51Z")
+	addTitle(t, s, "heist", "lib_movies", "Crime,Drama", "2026-12-29T18:58:27Z")
+	addTitle(t, s, "caper", "lib_movies", "Crime", "")
+	genre, ids := suggestedFor(t, s)
+	if genre != "Crime" || len(ids) != 1 || ids[0] != "caper" {
+		t.Errorf("got %q %v, want Crime [caper]", genre, ids)
+	}
+}
+
 func TestPickSuggestionGenrePrefersTheSpecificOne(t *testing.T) {
 	// Aladdin's real genres from the live server.
 	if got := pickSuggestionGenre("Animation, Family, Adventure, Fantasy, Romance"); got != "Animation" {

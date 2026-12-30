@@ -902,8 +902,10 @@ private struct HomeRail: View {
             }
           }
         }
-        .padding(.horizontal, .dsSpaceLG)
+        .scrollTargetLayout()
       }
+      .contentMargins(.horizontal, .dsSpaceLG, for: .scrollContent)
+      .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     }
     // Warm the cache for this rail's posters as soon as the rail exists, so the cards
     // beyond the initial visible two or three are already decoded by the time they
