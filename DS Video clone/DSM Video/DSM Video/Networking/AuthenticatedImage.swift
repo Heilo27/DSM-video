@@ -222,6 +222,7 @@ struct AuthenticatedImage: View {
   let token: String?
   // FIX-4: When true, adds Cookie: type=tunnel for QuickConnect relay image requests.
   var usesTunnelCookie: Bool = false
+  var showsWholeImage: Bool = false
 
   #if canImport(UIKit) || canImport(AppKit)
   @State private var image: Image?
@@ -275,8 +276,11 @@ struct AuthenticatedImage: View {
     // scroll past" bug.
     Group {
       if let image {
-        image
-          .resizable()
+        if showsWholeImage {
+          image.resizable().scaledToFit()
+        } else {
+          image.resizable()
+        }
       } else {
         Rectangle()
           .fill(.white.opacity(0.12))

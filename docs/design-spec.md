@@ -133,7 +133,7 @@ collection tile titles now 28 pt, profile picker title 60 pt now 48 pt, PIN-pad 
 ### Priority Order
 1. **LoginView** — logomark + QuickConnect field (user-facing, blocks onboarding)
 2. **GestureVideoPlayer** — remove duplicate play/pause, add AirPlay + captions buttons
-3. **ItemDetailView** — taller hero, runtime/director metadata
+3. **ItemDetailView** — whole picture, runtime/director metadata
 4. **LibrariesView / MainView** — Home screen redesign with content rails
 5. **ItemsGridView** — progress bars on poster cards, watched badge
 6. **Search** — recent searches chips, error vs. no-results states
@@ -283,7 +283,7 @@ struct PosterCard: View {
 
 **Changes:**
 
-1. **Hero height** — increase from current ~220pt to **300pt**. Use `AsyncImage` or `AuthenticatedImage` with `.fill` content mode and a bottom gradient overlay (`clear → black at 70–100%`).
+1. **Hero height** — the whole 16:9 picture at full screen width, details directly below (FR-323). `DetailArtworkLayout` holds the height rule. Never crop the picture; on a wide, low screen it shrinks over a blurred copy of itself.
 
 2. **Backdrop fallback** — if no backdrop image, show a gradient rectangle (dark surface) with the title rendered large. Do NOT stretch portrait poster to landscape.
 
@@ -489,7 +489,7 @@ This avoids scattering tokens across view files and makes future theming trivial
 | 2 | Add AirPlay button to player top bar | S | High-request feature |
 | 3 | Larger scrub slider thumb (8pt → 16pt) | XS | Touch usability |
 | 4 | LoginView logomark + QuickConnect placeholder text | M | Onboarding quality |
-| 5 | ItemDetailView hero height 220→300, backdrop gradient | M | Visual quality |
+| 5 | ItemDetailView shows the whole 16:9 picture (FR-323) | M | Visual quality |
 | 6 | ItemDetailView runtime + director metadata | S | Info completeness |
 | 7 | PosterCard with progress bar + watched badge | M | Core feature |
 | 8 | Home screen content rails (Continue Watching, etc.) | L | Core feature |

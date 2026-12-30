@@ -64,7 +64,6 @@ struct ItemDetailView: View {
   // view's identity (.id) mid-dismissal, and tvOS silently drops the next
   // episode's fullScreenCover presentation.
   @State private var advanceToNextAfterDismiss: Bool = false
-  @State private var viewHeight: CGFloat = 852  // sensible default (iPhone 15 Pro)
   #if os(tvOS)
   @Namespace private var actionNamespace
   /// Which More Like This poster has focus. Every poster the shelf draws is bound to its index
@@ -484,40 +483,28 @@ struct ItemDetailView: View {
 
   #if !os(tvOS)
   private var iOSBody: some View {
-    // Deterministic top/bottom split (replaces the old content-height ZStack overlap
-    // that let the panel grow over the artwork and overflow horizontally):
-    //   • backdrop artwork fills the TOP portion
-    //   • the content panel (pills, Play/Start Over, overview, cast) occupies the
-    //     BOTTOM portion, frosted, with its own internal scroll for long overviews.
-    // Every child is bounded to geo.size.width, so nothing can escape the screen.
     GeometryReader { geo in
-      let panelHeight = max(260, geo.size.height * 0.42)  // bottom ~⅖
-      ZStack(alignment: .bottom) {
-        // Artwork fills the whole area; the frosted panel overlaps its lower part.
+      let artHeight = error == nil
+        ? DetailArtworkLayout.artHeight(in: geo.size)
+        : DetailArtworkLayout.tallestArt(in: geo.size)
+      VStack(spacing: 0) {
         header
-          .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+          .frame(width: geo.size.width, height: artHeight)
           .clipped()
 
         ScrollView {
           contentPanel
             .frame(width: geo.size.width, alignment: .leading)
         }
-        .frame(width: geo.size.width, height: panelHeight)
+        .frame(width: geo.size.width, height: max(0, geo.size.height - artHeight))
         .background(.ultraThinMaterial)
-        .clipShape(
-          .rect(topLeadingRadius: 20, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 20)
-        )
-        .mask(
-          LinearGradient(
-            stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06)],
-            startPoint: .top, endPoint: .bottom
-          )
-        )
       }
       .frame(width: geo.size.width, height: geo.size.height)
-      .onAppear { viewHeight = geo.size.height }
-      .onChange(of: geo.size.height) { _, h in viewHeight = h }
+      .background {
+        blurredArtwork
+          .frame(width: geo.size.width, height: geo.size.height)
+          .clipped()
+      }
     }
     // DELIBERATE, and load-bearing — do not "optimise" this away.
     //
@@ -838,26 +825,15 @@ struct ItemDetailView: View {
 
   // MARK: - Header
 
-  // TASK-846: horizontalSizeClass is ALWAYS .regular on tvOS — it carries no information
-  // there, so this silently took the iPad branch (420pt) on a 1080pt-tall 10-foot display.
-  // Give tvOS its own constant sized for the screen it actually runs on.
-  private var backdropHeight: CGFloat {
-    #if os(tvOS)
-    return 620
-    #else
-    return horizontalSizeClass == .regular ? 420 : min(300, viewHeight * 0.35)
-    #endif
-  }
-
   @ViewBuilder
   private var header: some View {
     if isLoading && detail == nil {
       Color.dsBackground
-        .frame(maxWidth: .infinity, minHeight: backdropHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(ProgressView("Loading").tint(.white).accessibilityLabel("Loading, please wait"))
     } else if let error {
       Color.dsBackground
-        .frame(maxWidth: .infinity, minHeight: backdropHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(
           VStack(spacing: .dsSpaceMD) {
             DSContentUnavailable(
@@ -874,13 +850,8 @@ struct ItemDetailView: View {
           }
         )
     } else {
-      // Artwork fills the header area; iOSBody pins header to the full height and
-      // clips, and the frosted content panel overlaps its lower portion.
       backdropImage
-        .frame(maxWidth: .infinity, alignment: .top)
-        #if os(tvOS)
-        .frame(minHeight: backdropHeight)
-        #endif
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         #if !os(tvOS)
         .overlay(alignment: .topTrailing) {
           if !appState.isDemoMode,
@@ -908,36 +879,27 @@ struct ItemDetailView: View {
         // keep the plain backdrop + nav title.
         .overlay {
           if ThemeHolder.shared.current.usesCinematicChrome {
-            // Position the title/eyebrow in the visible band just above where the frosted
-            // content panel starts (the panel covers the bottom ~42% of the header). A
-            // GeometryReader keeps it above the panel's top edge on any screen size.
-            GeometryReader { geo in
-              let panelTop = geo.size.height - max(260, geo.size.height * 0.42)
-              ZStack(alignment: .bottomLeading) {
-                LinearGradient(
-                  stops: [.init(color: .clear, location: 0.4),
-                          .init(color: Color.dsBackground.opacity(0.85), location: 1.0)],
-                  startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: panelTop + 30)
-                .frame(maxHeight: .infinity, alignment: .top)
+            ZStack(alignment: .bottomLeading) {
+              LinearGradient(
+                stops: [.init(color: .clear, location: 0.4),
+                        .init(color: Color.dsBackground.opacity(0.85), location: 1.0)],
+                startPoint: .top, endPoint: .bottom
+              )
 
-                VStack(alignment: .leading, spacing: 6) {
-                  Text(DetailMetadataLine.kicker(forType: detail?.type))
-                    .font(.dsEyebrow)
-                    .tracking(2)
-                    .foregroundStyle(Color.dsTextSecondary)
-                  Text(shownTitle)
-                    .font(.dsDisplay)
-                    .foregroundStyle(Color.dsTextPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
-                }
-                .padding(.horizontal, .dsSpaceLG)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.bottom, geo.size.height - panelTop + 16)
+              VStack(alignment: .leading, spacing: 6) {
+                Text(DetailMetadataLine.kicker(forType: detail?.type))
+                  .font(.dsEyebrow)
+                  .tracking(2)
+                  .foregroundStyle(Color.dsTextSecondary)
+                Text(shownTitle)
+                  .font(.dsDisplay)
+                  .foregroundStyle(Color.dsTextPrimary)
+                  .lineLimit(2)
+                  .minimumScaleFactor(0.6)
+                  .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
               }
+              .padding(.horizontal, .dsSpaceLG)
+              .padding(.bottom, .dsSpaceLG)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -947,8 +909,9 @@ struct ItemDetailView: View {
     }
   }
 
+  #if !os(tvOS)
   @ViewBuilder
-  private var backdropImage: some View {
+  private var blurredArtwork: some View {
     if let backdropId = detail?.images?.backdropImageID {
       AuthenticatedImage(
         url: appState.api.imageURL(id: backdropId, width: 1200, version: detail?.changeSeq,
@@ -956,12 +919,25 @@ struct ItemDetailView: View {
         token: appState.sessionToken,
         usesTunnelCookie: appState.api.usesTunnelCookie
       )
-      #if !os(tvOS)
-      // Fill the header area (iOSBody gives header an explicit full-height frame +
-      // .clipped()), so the artwork covers the top of the screen rather than
-      // letterboxing into a short band.
       .scaledToFill()
-      #endif
+      .blur(radius: 60)
+      .overlay(Color.black.opacity(0.3))
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+    }
+  }
+  #endif
+
+  @ViewBuilder
+  private var backdropImage: some View {
+    if let backdropId = detail?.images?.backdropImageID {
+      AuthenticatedImage(
+        url: appState.api.imageURL(id: backdropId, width: 1200, version: detail?.changeSeq,
+                                    kind: .backdrop),
+        token: appState.sessionToken,
+        usesTunnelCookie: appState.api.usesTunnelCookie,
+        showsWholeImage: true
+      )
     } else {
       // No backdrop — gradient placeholder with title overlay
       LinearGradient(

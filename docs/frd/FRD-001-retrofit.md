@@ -676,6 +676,13 @@ episode exists. Resume follows the version that was watched last. More Like This
 the same title. *Derivation:* Ryan, 2026-12-28: "show the version of the movie or show with something showing it's
 the TV edit, and allowing it to sit side by side with the original and share the metadata." Extends FR-011, FR-068,
 FR-083 and FR-151.
+**FR-323 [STATED, Ryan, 2026-12-29]** — *The detail page shows the whole picture.* On iPhone and iPad, a movie or
+episode page shows its picture complete, at the full width of the screen, with the details directly under it. No part
+of the picture is off the screen or behind the details. When the screen is too wide and low for that (an iPad
+on its side), the picture is still complete but smaller, in the middle, with a blurred copy of it at the sides, so that
+the buttons and the details stay on the screen. A show page shows the whole poster next to the show's name, over a
+blurred copy of the poster. *Derivation:* Ryan, 2026-12-29: "It's too blown up and not showing everything. It should
+show the whole image. Adjusted to fit the width of the screen at least." Extends FR-316.
 **FR-084 [INFERRED]** — A show whose episodes are split across multiple folders/paths on the NAS
 appears exactly once, with its episodes merged. On a restricted profile the merge is decided from the episodes that profile can
 see, in the show list and the show's seasons and episodes alike, so the detail lists the episodes the

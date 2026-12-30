@@ -1224,35 +1224,12 @@ private struct TVShowDetailScrollView: View {
   @ViewBuilder
   private var showHeader: some View {
     ZStack(alignment: .bottomLeading) {
-      if appState.isDemoMode, let assetName = DemoData.posterAssetNames[show.id] {
-        Image(assetName)
-          .resizable()
-          .scaledToFill()
-          .frame(maxWidth: .infinity, minHeight: headerHeight, maxHeight: headerHeight, alignment: .top)
-          .clipped()
-          .accessibilityHidden(true)
-      } else if let posterId = show.posterImageId {
-        // Full-width header — resolves to `original` server-side (anything over 500
-        // does). Intentional here; see APIClient.imageWidthLadder.
-        AuthenticatedImage(
-          url: appState.api.imageURL(id: posterId, width: 1200, version: show.metadataVersion),
-          token: appState.sessionToken,
-          usesTunnelCookie: appState.api.usesTunnelCookie
-        )
-        .scaledToFill()
-        .frame(maxWidth: .infinity, minHeight: headerHeight, maxHeight: headerHeight, alignment: .top)
+      showPoster(whole: false)
+        .frame(maxWidth: .infinity, minHeight: headerHeight, maxHeight: headerHeight)
+        .clipped()
+        .blur(radius: 40)
         .clipped()
         .accessibilityHidden(true)
-      } else {
-        Color.dsSurface
-          .frame(maxWidth: .infinity, minHeight: headerHeight, maxHeight: headerHeight)
-          .overlay(
-            Image(systemName: "tv.fill")
-              .font(.system(size: 48))
-              .foregroundStyle(.white.opacity(0.2))
-              .accessibilityHidden(true)
-          )
-      }
 
       LinearGradient(
         stops: [
@@ -1265,25 +1242,62 @@ private struct TVShowDetailScrollView: View {
       )
       .frame(maxWidth: .infinity, minHeight: headerHeight, maxHeight: headerHeight)
 
-      VStack(alignment: .leading, spacing: .dsSpaceXS) {
-        Text(show.title)
-          .font(.title2.weight(.bold))
-          .foregroundStyle(.white)
-          .shadow(color: .black.opacity(0.5), radius: 3, x: 0, y: 1)
-        HStack(spacing: .dsSpaceSM) {
-          if let year = show.year {
-            Text(String(year)).font(.subheadline).foregroundStyle(.white.opacity(0.75))
-          }
-          if show.year != nil { Text("·").foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true) }
-          if let sc = show.seasonCount {
-            Text("\(sc) season\(sc == 1 ? "" : "s")")
-              .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+      HStack(alignment: .bottom, spacing: .dsSpaceLG) {
+        showPoster(whole: true)
+          .frame(width: (headerHeight - 28) * 2 / 3, height: headerHeight - 28)
+          .clipShape(RoundedRectangle(cornerRadius: .dsRadiusPoster, style: .continuous))
+          .accessibilityHidden(true)
+
+        VStack(alignment: .leading, spacing: .dsSpaceXS) {
+          Text(show.title)
+            .font(.title2.weight(.bold))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.5), radius: 3, x: 0, y: 1)
+          HStack(spacing: .dsSpaceSM) {
+            if let year = show.year {
+              Text(String(year)).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            }
+            if show.year != nil { Text("·").foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true) }
+            if let sc = show.seasonCount {
+              Text("\(sc) season\(sc == 1 ? "" : "s")")
+                .font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            }
           }
         }
+        .accessibilityElement(children: .combine)
       }
-      .accessibilityElement(children: .combine)
       .padding(.horizontal, .dsSpaceLG)
       .padding(.bottom, 14)
+    }
+  }
+
+  @ViewBuilder
+  private func showPoster(whole: Bool) -> some View {
+    if appState.isDemoMode, let assetName = DemoData.posterAssetNames[show.id] {
+      Image(assetName)
+        .resizable()
+        .aspectRatio(contentMode: whole ? .fit : .fill)
+    } else if let posterId = show.posterImageId {
+      let poster = AuthenticatedImage(
+        url: appState.api.imageURL(id: posterId, width: 1200, version: show.metadataVersion),
+        token: appState.sessionToken,
+        usesTunnelCookie: appState.api.usesTunnelCookie,
+        showsWholeImage: whole
+      )
+      if whole {
+        poster
+      } else {
+        poster.scaledToFill()
+      }
+    } else {
+      Color.dsSurface
+        .overlay {
+          if whole {
+            Image(systemName: "tv.fill")
+              .font(.system(size: 48))
+              .foregroundStyle(.white.opacity(0.2))
+          }
+        }
     }
   }
 
