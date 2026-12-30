@@ -47,6 +47,15 @@ final class TVDesignCaptureTests: XCTestCase {
     return app
   }
 
+  func testCaptureHome() {
+    let app = launch()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 3)
+    shoot("00-home")
+    tap(.down, times: 2, settle: 1.5)
+    shoot("00-home-rows")
+  }
+
   func testCaptureSettings() {
     let app = launch()
     let gear = app.buttons["Settings"]

@@ -687,41 +687,7 @@ private struct ContinueWatchingCard: View {
 
   var body: some View {
     ZStack(alignment: .bottomLeading) {
-      Group {
-        if appState.isDemoMode, let assetName = DemoData.posterAssetNames[item.id] {
-          Image(assetName)
-            .resizable()
-            .scaledToFill()
-        } else if let backdropId = item.backdropImageId ?? item.posterImageId {
-          // 200x120 card @3x wants 600px. TASK-913 added w780 as a backdrop rung, so
-          // this now lands on a real 16:9 backdrop at 780 rather than a 2:3 poster
-          // upscaled from 500 and centre-cropped.
-          AuthenticatedImage(
-            url: appState.api.imageURL(id: backdropId, width: 780,
-                                        kind: item.backdropImageId != nil ? .backdrop : .poster),
-            token: appState.sessionToken,
-            usesTunnelCookie: appState.api.usesTunnelCookie
-          )
-          .scaledToFill()
-          // Same rule as TVLandscapeCard: a real backdrop fills this 16:9 box with
-          // nothing to crop, but the poster fallback overflows vertically and the
-          // alignment picks the surviving band. Centre lands on torsos; top keeps the
-          // faces and title treatment posters put up there.
-          .frame(width: 200, height: 120,
-                 alignment: item.backdropImageId != nil ? .center : .top)
-        } else {
-          Rectangle()
-            .fill(Color.dsSurfaceHigh)
-            .overlay(
-              Image(systemName: "play.rectangle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(.white.opacity(0.3))
-                .accessibilityHidden(true)
-            )
-        }
-      }
-      .frame(width: 200, height: 120)
-      .clipped()
+      LandscapeCardArtwork(item: item, width: 200, height: 120, placeholderIcon: "play.rectangle.fill")
 
       // Gradient + title overlay
       LinearGradient(

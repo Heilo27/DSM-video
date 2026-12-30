@@ -8,7 +8,7 @@ default_platform(:ios)
 # Bump here and in Xcode together, or run `fastlane bump version:X.Y.Z`
 # which updates both.
 # ──────────────────────────────────────────────────────
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 
 # iOS bundle ID
 IOS_BUNDLE_ID  = "HeiloProjects.DSReel"

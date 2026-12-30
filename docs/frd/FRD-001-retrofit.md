@@ -681,7 +681,8 @@ episode page shows its picture complete, at the full width of the screen, with t
 of the picture is off the screen or behind the details. When the screen is too wide and low for that (an iPad
 on its side), the picture is still complete but smaller, in the middle, with a blurred copy of it at the sides, so that
 the buttons and the details stay on the screen. A show page shows the whole poster next to the show's name, over a
-blurred copy of the poster. *Derivation:* Ryan, 2026-12-29: "It's too blown up and not showing everything. It should
+blurred copy of the poster. On iPhone, iPad and Apple TV, a wide Home card fills its whole width with the picture; a
+title that has only a poster shows the whole poster over a blurred copy of it. *Derivation:* Ryan, 2026-12-29: "It's too blown up and not showing everything. It should
 show the whole image. Adjusted to fit the width of the screen at least." Extends FR-316.
 **FR-084 [INFERRED]** — A show whose episodes are split across multiple folders/paths on the NAS
 appears exactly once, with its episodes merged. On a restricted profile the merge is decided from the episodes that profile can

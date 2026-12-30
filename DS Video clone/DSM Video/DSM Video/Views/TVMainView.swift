@@ -867,7 +867,7 @@ private struct TVShowPortraitCard: View {
           .font(.dsTVCaptionEmphasis)
           .foregroundStyle(.white)
           .lineLimit(2)
-          .frame(width: cardWidth, alignment: .leading)
+          .frame(width: cardWidth - 20, alignment: .leading)
 
         if let year = show.year {
           Text(String(year))
@@ -875,7 +875,7 @@ private struct TVShowPortraitCard: View {
             .foregroundStyle(Color.dsTextSecondary)
         }
       }
-      .padding(.leading, 10)
+      .padding(.horizontal, 10)
       .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
@@ -895,55 +895,8 @@ private struct TVLandscapeCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       ZStack(alignment: .bottom) {
-        // Backdrop/poster image
-        RoundedRectangle(cornerRadius: .dsRadiusPoster, style: .continuous)
-          .fill(Color.dsSurfaceHigh)
-          .frame(width: cardWidth, height: cardHeight)
-
-        if let imageID = item.backdropImageId ?? item.posterImageId {
-          AuthenticatedImage(
-            url: appState.api.imageURL(id: imageID, width: 760,
-                                        kind: item.backdropImageId != nil ? .backdrop : .poster),
-            token: appState.sessionToken,
-            usesTunnelCookie: appState.api.usesTunnelCookie
-          )
-          .scaledToFill()
-          // Alignment follows what actually ARRIVES, which is why it is not a constant.
-          //
-          // With a real 16:9 backdrop (TASK-913), source and box agree and scaledToFill
-          // crops essentially nothing — .center is right, and is what the artwork was
-          // composed for.
-          //
-          // The fallback is different. Items TMDb has no backdrop for still send the 2:3
-          // poster, which matches on WIDTH and overflows vertically by a wide margin, so
-          // alignment alone decides which horizontal band survives. Centre landed on
-          // torsos and legs ("A View to a Kill", "Borg vs McEnroe") and only looked right
-          // when a poster happened to centre its art — which is exactly why the user saw
-          // it as intermittent. Posters put titles and faces in the upper half almost
-          // without exception, so .top keeps the subject.
-          .frame(width: cardWidth, height: cardHeight,
-                 alignment: item.backdropImageId != nil ? .center : .top)
+        LandscapeCardArtwork(item: item, width: cardWidth, height: cardHeight, placeholderIcon: "play.circle.fill")
           .clipShape(RoundedRectangle(cornerRadius: .dsRadiusPoster, style: .continuous))
-        } else if let assetName = DemoData.posterAssetNames[item.id],
-                  let img = UIImage(named: assetName) {
-          Image(uiImage: img)
-            .resizable()
-            .scaledToFill()
-            // Demo assets are portrait poster art with no backdrop counterpart, so this
-            // is always the fallback case from the note above: crop from the top.
-            .frame(width: cardWidth, height: cardHeight, alignment: .top)
-            .clipShape(RoundedRectangle(cornerRadius: .dsRadiusPoster, style: .continuous))
-        } else {
-          RoundedRectangle(cornerRadius: .dsRadiusPoster, style: .continuous)
-            .fill(Color.dsSurfaceHigh)
-            .frame(width: cardWidth, height: cardHeight)
-            .overlay(
-              Image(systemName: "play.circle.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.white.opacity(0.3))
-                .accessibilityHidden(true)
-            )
-        }
 
         // Bottom gradient
         LinearGradient(
@@ -995,7 +948,7 @@ private struct TVLandscapeCard: View {
           // TASK-802: allow a second line + slight scale so long titles don't silently truncate.
           .lineLimit(2)
           .minimumScaleFactor(0.85)
-          .frame(width: cardWidth, alignment: .leading)
+          .frame(width: cardWidth - 20, alignment: .leading)
 
         if let year = item.year {
           Text(String(year))
@@ -1003,7 +956,7 @@ private struct TVLandscapeCard: View {
             .foregroundStyle(Color.dsTextSecondary)
         }
       }
-      .padding(.leading, 10)
+      .padding(.horizontal, 10)
       .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings
@@ -1097,7 +1050,7 @@ private struct TVPortraitCard: View {
           .font(.dsTVCaptionEmphasis)
           .foregroundStyle(.white)
           .lineLimit(2)
-          .frame(width: cardWidth, alignment: .leading)
+          .frame(width: cardWidth - 20, alignment: .leading)
 
         if let year = item.year {
           Text(String(year))
@@ -1105,7 +1058,7 @@ private struct TVPortraitCard: View {
             .foregroundStyle(Color.dsTextSecondary)
         }
       }
-      .padding(.leading, 10)
+      .padding(.horizontal, 10)
       .padding(.bottom, .dsSpaceMD)
     }
     .privacySensitive()  // TASK-693/698: redact in app switcher / recordings

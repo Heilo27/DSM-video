@@ -1,5 +1,12 @@
-FIXED
-• The skip next button in the player now goes to the next chapter. In the last chapter, or in a video without chapters, it goes to the end.
-• The skip and 15-second buttons in the player now take a tap on their full area, not only on the icon.
+NEW
+• TV Edits. Add "TV Edit" to the name of a movie file or a show folder, and it appears next to the original with a TV Edit badge. It uses the artwork and details of the original, and it keeps its own watch position.
 
-Update DSVideoServer on your NAS to 0.3.9-0017. Its web player now has profiles and opens your films at the saved position.
+BETTER
+• Movie and episode pages show the whole picture at the full width of the screen, with the details below it.
+• Show pages show the whole poster.
+• Rows on Home stop with a card at the edge of the page.
+
+FIXED
+• The Suggested row now also appears after you watch a TV show.
+
+Update DSVideoServer on your NAS to 0.3.9-0019 for TV Edits and the Suggested row.
